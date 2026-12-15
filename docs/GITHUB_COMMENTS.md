@@ -327,4 +327,3 @@ const customMarkdown = markdown.replace(
 
 - **Documentation:** [testdriver.ai/docs](https://testdriver.ai/docs)
 - **Issues:** [github.com/testdriverai/testdriverai/issues](https://github.com/testdriverai/testdriverai/issues)
-- **Discord:** Join our [community Discord](https://discord.gg/testdriver)

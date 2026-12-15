@@ -1,28 +1,49 @@
 ---
-title: "Manual"
+title: "Set up a project"
 sidebarTitle: "Setting up your workspace"
-description: "Add TestDriver to an existing project by hand."
+description: "Add TestDriver to your own project and run your first Vitest test."
 icon: "wrench"
 ---
 
-Add TestDriver to an existing project without the `init` scaffold. This is useful when you already have a Vitest setup or want full control over each file.
+Add TestDriver to a new or existing project, then run your first test.
+
+- **Fastest:** run `npx testdriverai init` and let it create every file for you.
+- **By hand:** follow the steps below to see exactly what each file does.
 
 <Tip>
-If you are starting from scratch, the [CLI quickstart](/quickstart-cli) does all of this for you with one command.
+  Only want to drive TestDriver from chat? [MCP setup](/mcp-setup) needs one URL and nothing installed.
 </Tip>
 
-<Steps>
-  <Step title="Get an API key">
+## Set up with init
 
-    <Card
-      title="Get an API Key"
-      icon="user-plus"
-      href="https://console.testdriver.ai/settings"
-      arrow
-      horizontal
-    >
-      Start with 60 free device minutes, no credit card required.
-    </Card>
+Run `init` in your project folder:
+
+```bash
+npx testdriverai init
+```
+
+It signs you in and saves your API key to `.env`. It then adds:
+
+- A `package.json`, if you don't have one
+- `vitest.config.js` with the TestDriver reporter
+- An example test in `tests/`
+- A GitHub Actions workflow
+- The TestDriver agent and MCP server for your AI client
+
+`init` keeps your existing `package.json`, Vitest config, tests, and workflow. It only adds to `.gitignore` and to MCP config files.
+
+Then run the example:
+
+```bash
+npx vitest run
+```
+
+## Set up by hand
+
+<Steps>
+  <Step title="Add your API key">
+
+    Copy your API key from [console.testdriver.ai/team/api-keys](https://console.testdriver.ai/team/api-keys).
 
     Save the key in a `.env` file at your project root. The SDK loads it automatically:
 
@@ -30,7 +51,7 @@ If you are starting from scratch, the [CLI quickstart](/quickstart-cli) does all
     TD_API_KEY=your_api_key
     ```
 
-    Add `.env` to `.gitignore` so the key is not committed.
+    Add `.env` to `.gitignore` so the key isn't committed.
 
   </Step>
   <Step title="Install dependencies">
@@ -41,14 +62,12 @@ If you are starting from scratch, the [CLI quickstart](/quickstart-cli) does all
     npm install --save-dev vitest testdriverai
     ```
 
-    <Note>
-    TestDriver requires Node.js 20.19 or later and only runs on [Vitest](https://vitest.dev). Jest, Mocha, and other runners are not supported.
-    </Note>
+    TestDriver needs Node.js 20.19 or later. It only runs on [Vitest](https://vitest.dev), not Jest, Mocha, or other runners.
 
   </Step>
   <Step title="Configure Vitest">
 
-    Create `vitest.config.js` at your project root (or add these settings to an existing one):
+    Create `vitest.config.js` at your project root, or add these settings to your existing config:
 
     ```js vitest.config.js
     import { defineConfig } from 'vitest/config';
@@ -65,9 +84,9 @@ If you are starting from scratch, the [CLI quickstart](/quickstart-cli) does all
     });
     ```
 
-    - `TestDriver()` reporter uploads results, recordings, and screenshots to the console.
-    - `setupFiles` registers the hooks that connect each test to a sandbox and clean it up.
-    - Without `hookTimeout`, cleanup fails at Vitest's default 10-second limit.
+    - **`TestDriver()`** is the reporter. It records each run in the TestDriver console, with its recording.
+    - **`setupFiles`** links your tests to the reporter, so each test's recording attaches to the run.
+    - **The timeouts** must be long. Vitest's defaults (5 seconds for tests, 10 for hooks) are too short for a real machine.
 
   </Step>
   <Step title="Write a test">
@@ -99,7 +118,7 @@ If you are starting from scratch, the [CLI quickstart](/quickstart-cli) does all
     });
     ```
 
-    If your project does not have `"type": "module"` in `package.json`, name the file `search.test.mjs` instead.
+    If your `package.json` doesn't set `"type": "module"`, name the file `search.test.mjs` instead.
 
   </Step>
   <Step title="Run the test">
@@ -108,28 +127,36 @@ If you are starting from scratch, the [CLI quickstart](/quickstart-cli) does all
     npx vitest run
     ```
 
-    A sandbox starts, Chrome opens, and a live preview appears in your browser. When the run finishes, open the `TESTDRIVER_RUN_URL` printed at the end of the output to see the recording and step-by-step screenshots.
+    A sandbox starts, Chrome opens, and a live preview appears in your browser.
+
+    When the run finishes, open the `TESTDRIVER_RUN_URL` link at the end of the output. It shows the recording and each step.
 
   </Step>
 </Steps>
 
-## Optional: AI client setup
+## Connect an AI assistant
 
-If you want to write tests with an AI assistant, connect the TestDriver agent and MCP server. You can do this without re-scaffolding the project:
+To write tests with an AI assistant, add the TestDriver agent and MCP server to your project. `--no-sample-test` skips the example test files:
 
 ```bash
 npx testdriverai init --client cursor,claude-code,vscode --no-sample-test
 ```
 
-See [Configure Your Agent](/quickstart-cli#connect-your-ai-client) for the manual configuration of each client.
+Your existing config and tests stay as they are. For Claude Code or VS Code, you can use the [connector](/quickstart-claude) or [extension](/quickstart-vscode) instead.
 
 ## Next steps
 
 <CardGroup cols={2}>
-  <Card title="Walkthrough" icon="map" href="/provision" arrow horizontal>
-    Provision apps, locate elements, perform actions, and make assertions.
+  <Card title="Launch apps" icon="rocket" href="/provision">
+    Start Chrome, extensions, VS Code, or desktop apps.
   </Card>
-  <Card title="CI/CD" icon="github" href="/ci-cd" arrow horizontal>
-    Run tests on every pull request with GitHub Actions or another provider.
+  <Card title="Perform actions" icon="arrow-pointer" href="/performing-actions">
+    Click, type, scroll, and wait for a changing UI.
+  </Card>
+  <Card title="Make assertions" icon="circle-check" href="/making-assertions">
+    Check what's on screen in plain language.
+  </Card>
+  <Card title="Run in CI/CD" icon="code-branch" href="/ci-cd">
+    Run your tests on every pull request.
   </Card>
 </CardGroup>

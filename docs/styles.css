@@ -63,3 +63,71 @@ img[src$="https://tauri.app/favicon.svg"]
 {
   opacity: 0.3;
 }
+
+/* Enterprise tag and call-to-action (snippets/enterprise.mdx) */
+.td-enterprise-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: #5b3a00;
+  background: #ffe7a8;
+  border: 1px solid #f2c94c;
+  text-decoration: none !important;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.dark .td-enterprise-badge {
+  color: #ffd977;
+  background: rgba(242, 201, 76, 0.12);
+  border-color: rgba(242, 201, 76, 0.45);
+}
+
+.td-enterprise-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 16px 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid #f2c94c;
+  background: #fffaeb;
+}
+
+.dark .td-enterprise-cta {
+  border-color: rgba(242, 201, 76, 0.35);
+  background: rgba(242, 201, 76, 0.06);
+}
+
+.td-enterprise-cta p {
+  margin: 0;
+  flex: 1 1 220px;
+  font-size: 14px;
+  color: #3d3a33;
+}
+
+.dark .td-enterprise-cta p {
+  color: #e5e1d6;
+}
+
+.td-enterprise-cta-link {
+  font-size: 14px;
+  font-weight: 600;
+  color: #8a5a00;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.dark .td-enterprise-cta-link {
+  color: #ffd977;
+}
+
+.td-enterprise-cta-link:hover {
+  text-decoration: underline;
+}

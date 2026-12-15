@@ -1,54 +1,84 @@
 ---
 title: "Add TestDriver to GitHub"
 sidebarTitle: "Add to GitHub"
-description: "Drop-in UI tests for any GitHub repository."
+description: "Get an AI code review on every pull request, backed by a real run of your app."
 icon: "github"
 ---
 
-Drop-in UI tests for any GitHub repository. Mention `@testdriverai` in a pull request or issue and it writes, runs, and commits UI tests, then catches regressions before they merge. No local install required.
+Install the TestDriver GitHub app, and the TestDriver agent reviews every pull request in your repository.
 
-<Card
-  title="Add to GitHub"
-  icon="github"
-  href="https://go.testdriver.ai/github"
-  arrow
-  horizontal
->
-  Install the TestDriver GitHub App and start testing in minutes.
-</Card>
+- It reads the diff for bugs.
+- When a user would see the change, it runs your app in a real sandbox to prove what it finds.
+- It writes and maintains end-to-end tests whenever you ask.
+
+There's nothing to install locally.
+
+## Before you begin
+
+- **A GitHub repository** where you can install apps (you own it, or you're an admin of its organization).
+- **A TestDriver account.** You create one or sign in during installation.
+- **A plan that includes automatic reviews.** Without one, the agent still reviews a pull request when you @mention it.
 
 <Steps>
-  <Step title="Install the GitHub App">
-    Click **Add to GitHub** above and choose the repositories you want to test. You can add more repositories later from your GitHub organization settings.
-  </Step>
+  <Step title="Install the GitHub app">
 
-  <Step title="Mention @testdriverai">
-    Open a pull request or an issue and describe the test you want in a comment:
+    Open [TestDriver on GitHub](https://go.testdriver.ai/github). Install the app on the repositories you want reviewed, and sign in to TestDriver when prompted.
+
+    You can add more repositories later from your GitHub settings.
+
+  </Step>
+  <Step title="Get your first tests">
+
+    Choose a repository to set up. TestDriver opens a **Set up TestDriver** issue in it.
+
+    The agent picks up the issue, writes a few sample tests for your app, and runs them. It opens a pull request with the tests and their recordings. Review it and merge it like any other pull request.
+
+  </Step>
+  <Step title="Open a pull request">
+
+    From now on, every pull request you open gets a review without anyone asking. The agent reads the change and runs it when there's something to drive.
+
+    It posts a single review comment with:
+
+    - A summary
+    - A walkthrough of the changed files
+    - Any bugs it found, each labelled `observed` (seen during a run) or `suspected` (inferred from the code)
+
+    Pushing new commits triggers a fresh review.
+
+    The review is a comment, so it never approves or blocks a merge. To fail a pull request when a test breaks, [run your tests in CI](/ci-cd).
+
+  </Step>
+  <Step title="Ask for more with @testdriverai">
+
+    Mention the agent on any issue or pull request to ask a follow-up question or request a new test:
 
     ```text
-    @testdriverai Write a test that verifies the homepage loads and the signup button works.
+    @testdriverai Write a test that logs in, adds the first product to the cart, and confirms the cart badge shows 1.
     ```
 
-    TestDriver replies in the thread, starts a sandbox, writes the test, runs it, and posts the result with a link to the recording. It then opens a pull request that adds the test file to your repository.
+    The agent replies in the thread and posts screenshots as it works. When it's done, it opens a pull request with the test.
 
     <Tip>
-    Describe what a user does and what they should see, not implementation details. "Log in, add the first product to the cart, and confirm the cart badge shows 1" gives better results than "click `#add-btn`".
+      Describe what a user does and what they should see, not how the page is built. "Confirm the cart badge shows 1" works better than "check `#cart-count`".
     </Tip>
-  </Step>
 
-  <Step title="Catch regressions automatically">
-    Once tests are committed, TestDriver runs them on every pull request that changes something a user would see and posts a review with what it observed, including a recording. Mention `@testdriverai` on any PR to ask follow-up questions or request more tests.
   </Step>
 </Steps>
 
-Want to use TestDriver from GitHub Copilot or the GitHub Mobile app? Read the full GitHub guide:
+## Next steps
 
-<Card
-  title="GitHub Integration Guide"
-  icon="arrow-right"
-  href="/copilot/auto-healing#use-testdriver-in-github"
-  arrow
-  horizontal
->
-  Use TestDriver from GitHub web, Copilot chat, PR reviews, and mobile.
-</Card>
+<CardGroup cols={2}>
+  <Card title="How the agent works" icon="hand-horns" href="/agent">
+    What the agent does on pull requests, issues, and mentions.
+  </Card>
+  <Card title="Prevent regressions" icon="shield-check" href="/copilot/auto-healing">
+    Run tests in CI and have the agent fix them when your app changes.
+  </Card>
+  <Card title="Run tests in CI/CD" icon="code-branch" href="/ci-cd">
+    Run your TestDriver tests in GitHub Actions.
+  </Card>
+  <Card title="Set up a project" icon="wrench" href="/quickstart-manual">
+    Write and run tests yourself in your own repository.
+  </Card>
+</CardGroup>

@@ -1,46 +1,33 @@
 ---
-title: "FindAll Test Example"
-sidebarTitle: "Findall Coffee Icons"
-description: "TestDriver SDK - FindAll Coffee Icons Test Loads a random icon grid and uses findAll() to locate and click all 4 coffee cup icons."
-icon: "play"
+title: "Find and click every matching element"
+sidebarTitle: "Find all"
+description: "Use findAll() to locate every coffee cup icon in a grid and click each one."
+icon: "crosshairs"
 mode: "wide"
 ---
 
-## Overview
+This test uses `findAll()` to find every coffee cup in an icon grid, clicks each one, and asserts on the result.
 
-TestDriver SDK - FindAll Coffee Icons Test Loads a random icon grid and uses findAll() to locate and click all 4 coffee cup icons
-
-Review the source code below to understand the implementation details and patterns used.
-
-## Live Test Run
-
-Watch this test execute in a real sandbox environment:
+## Watch it run
 
 {/* findall-coffee-icons.test.mjs output */}
 <iframe 
-  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6aac863f6cace1c93ae7bc2e/replay" 
+  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6b1f37110272171d45271523/replay" 
   width="100%" 
   height="600" 
   style={{ border: "1px solid #333", borderRadius: "8px" }}
   allow="fullscreen"
 />
 
-## Source Code
+## The test
 
 ```javascript title="findall-coffee-icons.test.mjs"
-/**
- * TestDriver SDK - FindAll Coffee Icons Test
- * Loads a random icon grid and uses findAll() to locate and click all 4 coffee cup icons
- */
-
 import { describe, expect, it } from "vitest";
 import { TestDriver } from "testdriverai/vitest/hooks";
 
 describe("FindAll Coffee Icons", () => {
   it("should find and click all 4 coffee cup icons", async (context) => {
-    const testdriver = TestDriver(context, { ip: context.ip || process.env.TD_IP,
-      headless: true,
-    });
+    const testdriver = TestDriver(context);
 
     await testdriver.provision.chrome({
       url: "https://v0-random-icon-grid.vercel.app/",
@@ -55,7 +42,7 @@ describe("FindAll Coffee Icons", () => {
       console.log(`  Icon ${i + 1}: (${icon.x}, ${icon.y}) center=(${icon.centerX}, ${icon.centerY})`);
     });
 
-    // Verify we found 3 or 4 coffee icons
+    // The grid has 4 coffee cups; allow one miss, matching the assertion below
     expect(coffeeIcons.length).toBeGreaterThanOrEqual(3);
     expect(coffeeIcons.length).toBeLessThanOrEqual(4);
 
@@ -70,20 +57,29 @@ describe("FindAll Coffee Icons", () => {
 });
 ```
 
-## Running This Example
+## How it works
+
+- `findAll()` returns an array with one element per match.
+- The description states how many to expect ("there are exactly 4 on the page").
+- Each element has its position in `x`, `y`, `centerX`, and `centerY`.
+- Each element has its own `click()`, so a `for...of` loop clicks them in turn.
+- The test and assertion accept 3 or 4 matches, so one missed icon doesn't fail the run.
+
+## Run it
+
+The test is in the [TestDriver SDK repository](https://github.com/testdriverai/testdriverai/tree/main/examples). Clone it, install dependencies, and run the file:
 
 ```bash
-# Clone the TestDriver repository
 git clone https://github.com/testdriverai/testdriverai
-
-# Install dependencies
 cd testdriverai
 npm install
-
-# Run this specific example
 npx vitest run examples/findall-coffee-icons.test.mjs
 ```
 
-<Note>
-  Make sure you have `TD_API_KEY` set in your environment. Get one at [testdriver.ai](https://testdriver.ai).
-</Note>
+The test reads your API key from `TD_API_KEY`. Create a key at [console.testdriver.ai/team/api-keys](https://console.testdriver.ai/team/api-keys). Then set it in your environment or a `.env` file.
+
+## Related
+
+- [find()](/find)
+- [click()](/click)
+- [assert()](/assert)

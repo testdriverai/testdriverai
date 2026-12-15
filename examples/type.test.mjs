@@ -1,3 +1,8 @@
+/**
+ * Types into the login form and asserts on the result, including the
+ * browser's validation message for a missing password.
+ */
+
 import { describe, expect, it } from "vitest";
 import { TestDriver } from "../lib/vitest/hooks.mjs";
 import { getDefaults } from "./config.mjs";
@@ -7,7 +12,6 @@ describe("Type Test", () => {
     const testdriver = TestDriver(context, { ...getDefaults(context), headless: true });
     await testdriver.provision.chrome({ url: 'http://testdriver-sandbox.vercel.app/login' });
 
-    //
     const usernameField = await testdriver.find(
       "Username, input field for username",
     );
@@ -31,7 +35,6 @@ describe("Type Test", () => {
     await usernameField.click();
     await testdriver.type("standard_user");
 
-    //
     const signInButton = await testdriver.find(
       "Sign in, black button below the password field",
     );

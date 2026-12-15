@@ -18,6 +18,7 @@ import {
   authorizationServerMetadata,
   authorizeRedirectUrl,
   protectedResourceMetadata,
+  wwwAuthenticate,
 } from "./http-auth.js";
 
 const AUTH0 = "https://replayable.us.auth0.com";
@@ -89,6 +90,31 @@ describe("protectedResourceMetadata", () => {
     expect(doc.authorization_servers).toEqual([
       "https://td-test-mcp-server.fly.dev",
     ]);
+  });
+
+  // One Fly app answers on its *.fly.dev name and on a custom domain. A
+  // resource pinned to either host makes clients abort on the other one:
+  // "Protected resource … does not match expected …".
+  it.each(["mcp.testdriver.ai", "td-canary-mcp-server.fly.dev"])(
+    "names the host it was fetched from as the resource (%s)",
+    (host) => {
+      // A leftover pin from an earlier deploy must not leak into the document.
+      process.env.TD_MCP_RESOURCE = "https://td-canary-mcp-server.fly.dev/mcp";
+      const req = fakeReq({ host, "x-forwarded-proto": "https" });
+      const doc = protectedResourceMetadata(req, "/mcp");
+      expect(doc.resource).toBe(`https://${host}/mcp`);
+      expect(doc.authorization_servers).toEqual([`https://${host}`]);
+      expect(wwwAuthenticate(req)).toContain(
+        `resource_metadata="https://${host}/.well-known/oauth-protected-resource"`,
+      );
+    },
+  );
+
+  it("moves resource and authorization server together under TD_MCP_PUBLIC_URL", () => {
+    process.env.TD_MCP_PUBLIC_URL = "https://mcp.testdriver.ai/";
+    const doc = protectedResourceMetadata(fakeReq(), "/mcp");
+    expect(doc.resource).toBe("https://mcp.testdriver.ai/mcp");
+    expect(doc.authorization_servers).toEqual(["https://mcp.testdriver.ai"]);
   });
 });
 

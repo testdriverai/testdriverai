@@ -1691,8 +1691,9 @@ ${regression}
       createNew = true;
     }
 
-    // If CI environment variable is true, always create a new sandbox
-    if (this.config.CI && !requireSandbox) {
+    // If CI environment variable is true, create a new sandbox unless the
+    // caller explicitly named one to connect to
+    if (this.config.CI && !requireSandbox && !this.explicitSandboxId) {
       createNew = true;
       this.emitter.emit(
         events.log.log,
@@ -1769,7 +1770,8 @@ ${regression}
       return;
     } else if (
       this.sandboxId &&
-      (requireSandbox || (!createNew && !this.config.CI))
+      (requireSandbox ||
+        (!createNew && (!this.config.CI || this.explicitSandboxId)))
     ) {
       // Only attempt to connect to existing sandbox if not in CI mode and not creating new
       // Attempt to connect to known instance
@@ -1786,6 +1788,8 @@ ${regression}
         );
 
         this.instance = instance;
+        // Tell the SDK we really reattached, so provision.* may skip itself.
+        this.reattachedToSandbox = true;
 
         await this.renderSandbox(instance, headless);
         return;
@@ -1799,10 +1803,16 @@ ${regression}
             { cause: error },
           );
         }
-        // If connection fails, fall through to creating a new sandbox
+        // If connection fails, fall through to creating a new sandbox. That
+        // sandbox has never been provisioned, so the SDK must NOT skip
+        // provision.* for it (reattachedToSandbox stays false).
+        this.reattachedToSandbox = false;
         this.emitter.emit(
           events.log.narration,
-          theme.dim(`failed to connect to recent sandbox, creating new one...`),
+          theme.yellow(
+            `Could not reconnect to sandbox ${this.sandboxId} (it may have expired). ` +
+              `Creating a new sandbox; provision.* calls will run normally.`,
+          ),
         );
         console.error("Failed to reconnect to sandbox:", error);
       }
@@ -2285,6 +2295,10 @@ Please check your network connection, TD_API_KEY, or the service status.`,
     }
     if (this.e2bTemplateId) {
       sandboxConfig.e2bTemplateId = this.e2bTemplateId;
+    }
+    // Use one of the team's own runners (runner/index.js) instead of a cloud sandbox
+    if (this.pool) {
+      sandboxConfig.pool = true;
     }
     // Add keepAlive TTL if specified
     if (this.keepAlive !== undefined && this.keepAlive !== null) {

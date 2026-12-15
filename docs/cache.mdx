@@ -1,83 +1,53 @@
 ---
-title: "Cache"
-sidebarTitle: "Configuring the Cache"
-description: "Speed up tests with screenshot-based caching"
+title: "Configure the cache"
+sidebarTitle: "Configuring the cache"
+description: "Every option that controls how find() and assert() reuse cached results."
 icon: "bolt-lightning"
 mode: "wide"
 ---
 
-## Overview
+This page lists every cache option, its default, and where you can set it. The cache is on by default, so you only need these to tune or turn it off.
 
-The cache system makes repeated test runs faster. It compares screenshots to cached results. When the screen did not change much, TestDriver uses the cached element positions again. It does not make an AI call.
-
-The cache works at two levels:
-- **Screen cache**: a pixel diff comparison between the present screenshot and the cached screenshot
-- **Element cache**: OpenCV template matching to make sure that the cached element position is still correct
-
-## How It Works
-
-1. On `find()`, the SDK sends the present screenshot and the cache metadata to the API.
-2. The API compares the screenshot against the cached results for the same `cacheKey`.
-3. If the screen pixel diff is in the `screen` threshold AND the element template match is more than the `element` threshold, TestDriver returns the cached position.
-4. If not, TestDriver makes a new AI call and caches the result.
-
-```mermaid
-flowchart LR
-    A[Screenshot + cacheKey] --> B{Screen Diff\n< threshold?}
-    B -- Yes --> C{Template\nMatch OK?}
-    C -- Yes --> D[Return cached position]
-    B -- No --> E[AI Call - fresh]
-    C -- No --> F[AI Call - fresh]
-```
-
-## Configuration
-
-### Constructor Options
+For how caching works and when it helps, see [Speed up reruns with caching](/caching).
 
 ```javascript
-const testdriver = new TestDriver({
+const testdriver = TestDriver(context, {
   cache: {
-    enabled: true,
     thresholds: {
-      find: {
-        screen: 0.05,     // 5% pixel diff allowed (default)
-        element: 0.8,     // 80% OpenCV correlation required (default)
-      },
-      assert: 0.05,       // 5% pixel diff for assertions (default)
+      find: { screen: 0.05, element: 0.8 },
+      assert: 0.05,
     },
   },
-  cacheKey: 'my-custom-key',   // overrides auto-generated key
+  cacheKey: 'checkout-flow',
 });
 ```
 
-<ParamField path="cache" type="CacheConfig | false">
-  Cache configuration object, or `false` to disable entirely.
+## Client options
+
+Pass these to `TestDriver(context, options)` or `new TestDriver(options)`. They apply to every call the client makes.
+
+<ParamField path="cache" type="boolean | object" default="true">
+  Pass `false` to turn the cache off. Pass an object to change the match thresholds.
 
   <Expandable title="properties">
-    <ParamField path="enabled" type="boolean" default={true}>
-      Enable or disable the cache system. Requires a valid `cacheKey` to actually activate.
-    </ParamField>
-    
-    <ParamField path="thresholds" type="CacheThresholds">
-      Threshold configuration for different command types.
-
+    <ParamField path="thresholds" type="object">
       <Expandable title="properties">
-        <ParamField path="find" type="FindCacheThresholds">
+        <ParamField path="find" type="object">
           Thresholds for `find()` and `findAll()`.
 
           <Expandable title="properties">
-            <ParamField path="screen" type="number" default={0.05}>
-              Maximum pixel diff percentage allowed between the current screenshot and the cached screenshot. Lower values require a closer match. Range: `0` to `1`.
+            <ParamField path="screen" type="number" default="0.05">
+              The largest share of pixels that may differ between the current screen and the cached screen, from `0` to `1`. `0.05` allows a 5% difference. Lower values require a closer match.
             </ParamField>
-            
-            <ParamField path="element" type="number" default={0.8}>
-              Minimum OpenCV template matching correlation required for the cached element crop. Higher values require a closer match. Range: `0` to `1`. Only used for `find()`, not `findAll()`.
+
+            <ParamField path="element" type="number" default="0.8">
+              How closely the cached image of the element must match what's on screen now, from `0` to `1`. Higher values require a closer match. Used by `find()` only, not `findAll()`.
             </ParamField>
           </Expandable>
         </ParamField>
-        
-        <ParamField path="assert" type="number" default={0.05}>
-          Maximum pixel diff allowed for assertion cache hits.
+
+        <ParamField path="assert" type="number" default="0.05">
+          The largest share of pixels that may differ for `assert()` to reuse a cached result, from `0` to `1`.
         </ParamField>
       </Expandable>
     </ParamField>
@@ -85,139 +55,158 @@ const testdriver = new TestDriver({
 </ParamField>
 
 <ParamField path="cacheKey" type="string">
-  Unique key for cache lookups. If not provided, an auto-generated key is created from a SHA-256 hash of the calling test file (first 16 hex characters). The cache key changes automatically when your test file changes, providing automatic cache invalidation.
+  The key cache entries are stored under. By default, TestDriver generates one from the test file. See [Cache keys](#cache-keys).
 </ParamField>
 
-### Disabling Cache
+<ParamField path="cacheThreshold" type="object">
+  **Deprecated.** Use `cache.thresholds` instead.
+</ParamField>
+
+## Per-call options
+
+Override the client settings for a single call.
+
+### find()
 
 ```javascript
-// Via constructor
-const testdriver = new TestDriver({ cache: false });
-
-// Via environment variable
-// TD_NO_CACHE=true npx vitest run
-```
-
-When cache is disabled, all thresholds are set to `-1` internally, causing the API to skip cache lookups.
-
-### Per-Command Overrides
-
-Override cache thresholds for individual commands:
-
-```javascript
-// Stricter screen matching for this specific find
-const el = await testdriver.find('submit button', {
-  cache: {
-    thresholds: { screen: 0.01, element: 0.95 },
-  },
-});
-
-// Custom cache key for a specific assertion
-await testdriver.assert('dashboard loaded', {
-  cache: { threshold: 0.01 },
-  cacheKey: 'dashboard-check',
+const priceLabel = await testdriver.find('Total price label', {
+  cacheKey: 'checkout-flow',
+  cache: { thresholds: { screen: 0.01, element: 0.95 } },
 });
 ```
 
-## Threshold Priority
+<ParamField path="cacheKey" type="string">
+  Use this key for this call instead of the client's key.
+</ParamField>
 
-Thresholds are resolved in priority order (highest wins):
+<ParamField path="cache.thresholds.screen" type="number">
+  Overrides `cache.thresholds.find.screen` for this call.
+</ParamField>
 
-| Priority | Source | Example |
-|----------|--------|---------|
-| 1 (highest) | Per-command option | `find(desc, { cache: { thresholds: { screen: 0.1 } } })` |
-| 2 | Legacy number argument | `find(desc, 0.1)` |
-| 3 | Global constructor config | `new TestDriver({ cache: { thresholds: { find: { screen: 0.1 } } } })` |
-| 4 (lowest) | Hard-coded defaults | `screen: 0.05`, `element: 0.8`, `assert: 0.05` |
+<ParamField path="cache.thresholds.element" type="number">
+  Overrides `cache.thresholds.find.element` for this call.
+</ParamField>
 
-## Auto-Generated Cache Key
+### findAll()
 
-When you don't specify a `cacheKey`, the SDK automatically generates one:
-
-1. Walks the call stack to find your test file
-2. Reads the file content
-3. Computes a **SHA-256 hash** of the content
-4. Uses the **first 16 hex characters** as the cache key
-
-This means:
-- **Same test file** → same cache key → cache hits
-- **Modified test file** → different hash → automatic cache invalidation
-- **Different test files** → different keys → isolated caches
+`findAll()` takes `cacheKey` and `cache.thresholds.screen`. It doesn't use the `element` threshold.
 
 ```javascript
-// Auto-generated cache key from test file hash
-const testdriver = new TestDriver();
-// cacheKey = "a3f2b1c4d5e6f7a8" (auto)
-
-// Manual override
-const testdriver = new TestDriver({ cacheKey: 'login-test-v2' });
+const productCards = await testdriver.findAll('Product card in the results grid', {
+  cache: { thresholds: { screen: 0.02 } },
+});
 ```
 
-## Template Matching (OpenCV)
-
-Element cache validation uses OpenCV's normalized cross-correlation coefficient (`TM_CCOEFF_NORMED`) to verify that the cached element is still visible at the expected position.
-
-**Algorithm:**
-1. Load the cached element crop (needle) and current screenshot (haystack)
-2. Run `cv.matchTemplate()` with `TM_CCOEFF_NORMED`
-3. Binary threshold at the configured element threshold
-4. Find contours to extract match positions
-5. Return matches with `{ x, y, width, height, centerX, centerY }`
-
-**Scale factors tried:** `[1, 0.5, 2, 0.75, 1.25, 1.5]`
-**Thresholds tried:** `[0.9, 0.8, 0.7]` (picks highest matching threshold)
-
-This accounts for minor scaling differences between screenshots taken at different times or resolutions.
-
-## Cache Partitioning
-
-Cache entries are partitioned by:
-- **`cacheKey`** — identifies the test file
-- **`os`** — operating system (linux, windows, darwin)
-- **`resolution`** — screen resolution
-
-This means cache from a Linux run won't be used for a Windows run, even with the same cache key.
-
-## Debugging Cache
-
-API responses include cache metadata:
-
-| Field | Description |
-|---|---|
-| `cacheHit` | `true` if cache was used |
-| `similarity` | Pixel diff percentage between screenshots |
-| `cacheSimilarity` | OpenCV template match score |
-
-Use `getDebugInfo()` on an element to inspect cache results:
+### assert()
 
 ```javascript
-const el = await testdriver.find('submit button');
-const debug = el.getDebugInfo();
-console.log(debug);
-// { cacheHit: true, similarity: 0.02, cacheSimilarity: 0.92, ... }
+await testdriver.assert('the order confirmation is visible', {
+  cacheKey: 'checkout-flow',
+  threshold: 0.01,
+});
 ```
 
-## Types
+<ParamField path="cacheKey" type="string">
+  Use this key for this call instead of the client's key.
+</ParamField>
 
-```typescript
-interface CacheConfig {
-  enabled?: boolean;            // Default: true
-  thresholds?: CacheThresholds;
-}
+<ParamField path="threshold" type="number">
+  Overrides `cache.thresholds.assert` for this call.
+</ParamField>
 
-interface CacheThresholds {
-  find?: FindCacheThresholds;
-  assert?: number;              // Default: 0.05
-}
+## Threshold priority
 
-interface FindCacheThresholds {
-  screen?: number;              // Default: 0.05
-  element?: number;             // Default: 0.8
-}
+When a threshold is set in more than one place, the most specific wins:
 
-interface CacheDebugInfo {
-  cacheHit: boolean;
-  similarity: number;
-  cacheSimilarity: number;
-}
+1. The per-call option, such as `find(description, { cache: { thresholds: { screen: 0.1 } } })`
+2. A legacy number argument, such as `find(description, 0.1)`
+3. The client option, `cache.thresholds`
+4. The defaults: `screen` 0.05, `element` 0.8, `assert` 0.05
+
+## Cache keys
+
+Cache entries are stored under a key. By default, TestDriver generates the key from the test file:
+
+- It hashes the contents of the file that creates the client (SHA-256, first 16 hex characters).
+- Editing the file changes the hash, so the file starts with a fresh cache.
+- Each test file gets its own cache.
+
+Set `cacheKey` to keep a cache across edits, or to share one between files that use the same screens:
+
+```javascript
+const testdriver = TestDriver(context, { cacheKey: 'checkout-flow' });
 ```
+
+If TestDriver can't read the test file, it can't generate a key. `find()` and `findAll()` then skip the cache unless you set `cacheKey`.
+
+## What must match
+
+A cached entry is reused only when all of these match the run that created it:
+
+- The cache key.
+- The exact description passed to `find()`, or the exact assertion text.
+- The sandbox OS and screen resolution.
+
+Entries become usable only after the test that created them passes.
+
+## Turn the cache off
+
+Turn the cache off for one client:
+
+```javascript
+const testdriver = TestDriver(context, { cache: false });
+```
+
+Or for a whole run:
+
+```bash
+TD_NO_CACHE=true npx vitest run
+```
+
+## Inspect a result
+
+Read the cache details from the element that `find()` returns:
+
+```javascript
+const submitButton = await testdriver.find('Submit button');
+const { cache } = submitButton.toJSON();
+```
+
+<ResponseField name="cache" type="object">
+  <Expandable title="properties">
+    <ResponseField name="hit" type="boolean">
+      `true` when the location came from the cache.
+    </ResponseField>
+    <ResponseField name="strategy" type="string">
+      How the cached entry was matched.
+    </ResponseField>
+    <ResponseField name="createdAt" type="string">
+      When the cached entry was created.
+    </ResponseField>
+    <ResponseField name="diffPercent" type="number">
+      The share of pixels that differed between the current screen and the cached screen, from `0` to `1`.
+    </ResponseField>
+    <ResponseField name="imageUrl" type="string">
+      A link to the cached screenshot.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+To browse or clear your team's cached entries, open the [Cache page in the TestDriver console](https://console.testdriver.ai/cache).
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Caching" icon="brain" href="/caching">
+    How the cache works and when it helps.
+  </Card>
+  <Card title="Options" icon="sliders" href="/options">
+    Every client option, with its default.
+  </Card>
+  <Card title="find()" icon="magnifying-glass" href="/find">
+    Locate an element by describing it.
+  </Card>
+  <Card title="assert()" icon="check" href="/assert">
+    Check the screen with an AI assertion.
+  </Card>
+</CardGroup>

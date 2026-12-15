@@ -1,0 +1,14 @@
+{
+  "name": "fullscreen.dev",
+  "version": "0.1.0",
+  "description": "AI sandboxes with screens: Linux and Windows desktops your agent can see and control.",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": ["index.js", "index.d.ts", "README.md"],
+  "homepage": "https://fullscreen.dev",
+  "keywords": ["sandbox", "computer-use", "ai-agents", "mcp", "windows", "linux"],
+  "license": "ISC",
+  "dependencies": {
+    "testdriverai": "^7.11.0"
+  }
+}

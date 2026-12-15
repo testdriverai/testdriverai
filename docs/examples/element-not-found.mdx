@@ -1,41 +1,34 @@
 ---
-title: "Element Not Found Test"
-sidebarTitle: "Element Not Found"
-description: "Example test showing how to gracefully handle elements that don't exist on the page."
+title: "Handle an element that isn't found"
+sidebarTitle: "Element not found"
+description: "See how find() returns an unfound element instead of throwing when nothing matches."
 icon: "crosshairs"
 mode: "wide"
 ---
 
-## Demo Test Run
+This test looks for an element that isn't on the page. Use this pattern when an element may not appear.
 
-Watch this test execute in a real sandbox environment:
+## Watch it run
 
 {/* element-not-found.test.mjs output */}
 <iframe 
-  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6aac864ce8ed0de08e9344b9/replay" 
+  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6b1f37130272171d45271526/replay" 
   width="100%" 
   height="390" 
   style={{ border: "1px solid #333", borderRadius: "8px" }}
   allow="fullscreen"
 />
 
-## Source Code
+## The test
 
-```javascript title="element-not-found.test.mjs" {16-18}
-/**
- * TestDriver SDK - Element Not Found Test
- * Tests that finding a non-existent element returns properly without timing out
- */
-
+```javascript title="element-not-found.test.mjs"
 import { describe, expect, it } from "vitest";
 import { TestDriver } from "testdriverai/vitest/hooks";
 
 describe("Element Not Found Test", () => {
   it("should handle non-existent element gracefully without timing out", async (context) => {
-    const testdriver = TestDriver(context, { ip: context.ip || process.env.TD_IP, headless: true });
+    const testdriver = TestDriver(context);
     await testdriver.provision.chrome({ url: 'http://testdriver-sandbox.vercel.app/login' });
-
-    //
 
     // Try to find an element that definitely doesn't exist
     const element = await testdriver.find(
@@ -45,24 +38,32 @@ describe("Element Not Found Test", () => {
     // Should return an element that is not found
     expect(element.found()).toBe(false);
     expect(element.coordinates).toBeNull();
-  }); // 90 second timeout for the test (should complete much faster)
+  });
 });
 ```
 
-## Running This Example
+## How it works
+
+- By default, `find()` checks the screen every 5 seconds for up to 10 seconds.
+- When nothing matches, `find()` doesn't throw.
+- Instead, it returns an element whose `found()` is `false` and whose `coordinates` are `null`.
+- Calling `click()` on an unfound element throws an `ElementNotFoundError`.
+
+## Run it
+
+The test is in the [TestDriver SDK repository](https://github.com/testdriverai/testdriverai/tree/main/examples). Clone it, install dependencies, and run the file:
 
 ```bash
-# Clone the TestDriver repository
 git clone https://github.com/testdriverai/testdriverai
-
-# Install dependencies
 cd testdriverai
 npm install
-
-# Run this specific example
 npx vitest run examples/element-not-found.test.mjs
 ```
 
-<Note>
-  Make sure you have `TD_API_KEY` set in your environment. Get one at [testdriver.ai](https://testdriver.ai).
-</Note>
+The test reads your API key from `TD_API_KEY`. Create a key at [console.testdriver.ai/team/api-keys](https://console.testdriver.ai/team/api-keys). Then set it in your environment or a `.env` file.
+
+## Related
+
+- [find()](/find)
+- [Locate elements](/locating-elements)
+- [Errors](/errors)

@@ -4,9 +4,9 @@
   </a>
 </div>
 
-<h1 align="center">Computer-Use SDK for E2E QA Testing</h1>
+<h1 align="center">TestDriver SDK: AI Compatibility Testing</h1>
 
-<div align="center">The TestDriver SDK is a JS plugin for vitest that makes it easy to spawn ephemeral devices and use vision-based LLMs to construct detemanistic and reliable tests.
+<div align="center">TestDriver tests your agents, MCP servers, and plugins inside the real AI applications your customers use. The SDK is a JS plugin for Vitest that spawns ephemeral devices and uses vision-based LLMs to build deterministic, reliable tests.
 
 <br />
 <br />
@@ -79,3 +79,11 @@ Watch as TestDriver:
 4. Returns results with video replay
 
 <a href="https://docs.testdriver.ai/v7/quickstart"><img src="https://img.shields.io/badge/📖_Read_Full_Quickstart-4A90E2?style=for-the-badge" alt="Full Quickstart"/></a>
+
+## Repository CI
+
+SDK acceptance jobs use standard GitHub-hosted `ubuntu-latest` runners, including
+the job that provisions remote Windows test machines. Each job runs at most four
+test files in parallel (`--maxWorkers 4`), with one test at a time per worker
+(`--maxConcurrency 1`). Separate jobs can still run simultaneously. These limits
+apply only to CI commands and do not change local Vitest defaults.

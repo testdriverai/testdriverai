@@ -1,149 +1,159 @@
 ---
-title: "Self-Healing"
-sidebarTitle: "Self-Healing"
-description: "Perform actions and handle dynamic, async UI so tests adapt to change"
-icon: "arrows-rotate"
+title: "Perform actions"
+sidebarTitle: "Performing actions"
+description: "Click, type, scroll, and read the screen, and wait for a changing UI."
+icon: "arrow-pointer"
 ---
 
-Real apps move, load, and change. Adapt your tests to these conditions.
+A TestDriver test acts on the screen the way a person does, with the real mouse and keyboard.
 
-You [generated](/generating-tests) and [learned](/caching) your tests. Then you got them to [run](/copilot/running-tests). Now the challenge is the real world: buttons show after a spinner, pages navigate, animations play, and content comes in over the network. To keep the tests reliable, do the correct actions and control the timing. Then your tests adapt to the true behavior of the UI. They do not break.
+- Find an element by describing it.
+- Click it, type into it, or scroll past it.
+- Wait for a UI that loads, animates, or changes as you use it.
 
-## Performing Actions
+## Find an element, then act on it
 
-TestDriver gives you many actions. You can [click](/click), [type](/type), [hover](/hover), and [scroll](/scroll). For a full list, read the [API Reference](/click).
+`find()` returns an element, and the element has methods for mouse actions:
 
 ```javascript
-// Clicking
-await testdriver.find('submit button').click();
-await testdriver.find('file item').doubleClick();
-await testdriver.find('text area').rightClick();
+const submitButton = await testdriver.find('Submit button');
+await submitButton.click();
+```
 
-// Typing
-await testdriver.find('email input').type('user@example.com');
-await testdriver.find('password input').type('secret', { secret: true });
+You can also chain the action straight onto `find()`:
 
-// Keyboard shortcuts
+```javascript
+await testdriver.find('Submit button').click();
+```
+
+| Method | What it does |
+| --- | --- |
+| [`click()`](/click) | Left-clicks the element |
+| [`doubleClick()`](/double-click) | Double-clicks the element |
+| [`rightClick()`](/right-click) | Right-clicks the element, for example to open a context menu |
+| [`hover()`](/hover) | Moves the mouse over the element without clicking |
+| [`mouseDown()`](/mouse-down) and [`mouseUp()`](/mouse-up) | Press and release the mouse button separately, for dragging |
+
+If `find()` can't locate the element, it returns an element whose `found()` is `false`. Calling one of these methods on it throws an `ElementNotFoundError`.
+
+See [Locate elements](/locating-elements) to write descriptions that find the right element.
+
+## Type text
+
+[`type()`](/type) types into whatever has keyboard focus, so click the field first:
+
+```javascript
+const emailField = await testdriver.find('Email input field');
+await emailField.click();
+await testdriver.type('user@example.com');
+```
+
+Pass `secret: true` for passwords and other sensitive values. TestDriver then doesn't log or store the text:
+
+```javascript
+await testdriver.find('Password input field').click();
+await testdriver.type(process.env.TD_PASSWORD, { secret: true });
+```
+
+See [Secrets](/secrets) for keeping credentials out of your test code.
+
+## Press keys and shortcuts
+
+[`pressKeys()`](/press-keys) takes an array of keys and presses them together:
+
+```javascript
 await testdriver.pressKeys(['enter']);
-await testdriver.pressKeys(['ctrl', 'c']);
+await testdriver.pressKeys(['ctrl', 'a']);
+await testdriver.pressKeys(['ctrl', 'shift', 'i']);
+```
 
-// Hovering
-await testdriver.find('dropdown menu').hover();
+## Scroll
 
-// Scrolling
-await testdriver.scroll('down', 500);
+[`scroll()`](/scroll) scrolls the page up or down with the mouse wheel. The default `amount` is 300:
 
-// Waiting
-await testdriver.wait(2000); // Wait 2 seconds for animation/state change
+```javascript
+await testdriver.scroll('down', { amount: 1000 });
+```
 
-// Extracting information from screen
-const price = await testdriver.extract('the total price');
+If scrolling doesn't move the page, click somewhere on it first. That gives the page focus instead of another window.
+
+## Read values from the screen
+
+[`extract()`](/extract) reads information off the screen in plain language and returns it as a string. Use it for values the test needs later:
+
+```javascript
 const orderNumber = await testdriver.extract('the order confirmation number');
+console.log(orderNumber); // for example "A-10482"
 ```
 
-### Chaining Actions
+## Wait for a changing UI
 
-TestDriver lets you chain methods for cleaner code:
+Most timing problems come from acting before the app is ready. Wait for what the next step depends on, not for a fixed time.
+
+### Wait for an element with find()
+
+`find()` already waits. It checks the screen every 5 seconds, for up to 10 seconds, until the element appears.
+
+For something slower, such as a page that loads after a form submits, raise the `timeout`:
 
 ```javascript
-// Chain find() with actions
-const button = await testdriver.find('submit button').click();
+await testdriver.find('Submit button').click();
+
+// Keep looking for up to 30 seconds while the next page loads
+const confirmation = await testdriver.find('Order confirmation message', { timeout: 30000 });
 ```
 
-Or keep the element reference for later use:
+Set `timeout: 0` to check once without waiting. For example, check whether an optional banner is showing:
 
 ```javascript
-const button = await testdriver.find('submit button');
-await button.click();
+const cookieBanner = await testdriver.find('cookie consent banner', { timeout: 0 });
+if (cookieBanner.found()) {
+  await testdriver.find('Accept all cookies button').click();
+}
 ```
 
-## Waiting for Dynamic Content
+### Pause with wait()
 
-By default, `find()` polls automatically for a maximum of 10 seconds. It tries again each 5 seconds until it finds the element. Thus TestDriver finds most elements that show after short async operations. You do not need more configuration.
-
-For longer operations, make the `timeout` larger:
+[`wait()`](/wait) pauses for a fixed number of milliseconds. Use it only when there's nothing specific to wait for, such as an animation:
 
 ```javascript
-// Default behavior - polls for up to 10 seconds automatically
-const element = await testdriver.find('Loading complete indicator');
-await element.click();
-
-// Wait up to 30 seconds for slower operations
-const element = await testdriver.find('Loading complete indicator', { timeout: 30000 });
-await element.click();
-
-// Useful after actions that trigger loading states
-await testdriver.find('submit button').click();
-await testdriver.find('success message', { timeout: 15000 });
-
-// Disable polling for instant checks
-const toast = await testdriver.find('notification toast', { timeout: 0 });
-```
-
-### Flake Prevention
-
-TestDriver automatically waits for the screen and network to stabilize after each action using **redraw detection**. This prevents flaky tests caused by animations, loading states, or dynamic content updates.
-
-<Note>
-  Redraw detection adds a small delay after each action but significantly reduces test flakiness.
-</Note>
-
-For example, when clicking a submit button that navigates to a new page:
-
-```javascript
-// Click submit - TestDriver automatically waits for the new page to load
-await testdriver.find('submit button').click();
-
-// By the time this runs, the page has fully loaded and stabilized
-await testdriver.assert('dashboard is displayed');
-await testdriver.find('welcome message');
-```
-
-Without redraw detection, you'd need manual waits or retries to handle the page transition. TestDriver handles this automatically by detecting when the screen stops changing and network requests complete.
-
-You can disable redraw detection or customize its behavior:
-
-```javascript
-// Disable redraw detection for faster tests (less reliable)
-const testdriver = TestDriver(context, { 
-  redraw: false 
-});
-```
-
-Here is an example of customizing redraw detection:
-
-```javascript
-// Fine-tune redraw detection
-const testdriver = TestDriver(context, { 
-  redraw: {
-    enabled: true,
-    diffThreshold: 0.1,      // Pixel difference threshold (0-1)
-    screenRedraw: true,      // Monitor screen changes
-    networkMonitor: true,    // Wait for network idle
-  }
-});
-```
-
-### Simple Delays with `wait()`
-
-For simple pauses — waiting for animations, transitions, or state changes after an action — use `wait()`:
-
-```javascript
-// Wait for an animation to complete
-await testdriver.find('menu toggle').click();
-await testdriver.wait(2000);
-
-// Wait for a page transition to settle
-await testdriver.find('next page button').click();
+await testdriver.find('Menu toggle').click();
 await testdriver.wait(1000);
 ```
 
-<Note>
-  For waiting for specific **elements** to appear, prefer `find()` with a `timeout` option. Use `wait()` only for simple time-based pauses.
-</Note>
+### Wait for the screen to settle with redraw detection
 
-Once your tests can reliably act on a changing UI and [assert](/making-assertions) the results, the next step is figuring out what happened when something does go wrong.
+For apps with a lot of animation or loading states, turn on redraw detection. After each action, TestDriver waits until the screen stops changing:
 
-<Card title="Next: Debug" icon="bug" href="/debugging-with-screenshots">
-  Use screenshots and run output to see exactly what your test saw and pinpoint failures.
-</Card>
+```javascript
+const testdriver = TestDriver(context, { redraw: true });
+```
+
+Redraw detection is off by default because it adds a short delay after every action.
+
+To also wait for network activity to finish, enable network monitoring:
+
+```javascript
+const testdriver = TestDriver(context, {
+  redraw: { thresholds: { network: true } },
+});
+```
+
+See [Redraw](/redraw) for every option.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Make assertions" icon="circle-check" href="/making-assertions">
+    Check the result of your actions in plain language.
+  </Card>
+  <Card title="Locate elements" icon="crosshairs" href="/locating-elements">
+    Write descriptions that find the right element.
+  </Card>
+  <Card title="Debug a failing test" icon="bug" href="/debugging-with-screenshots">
+    See what the screen showed at each step.
+  </Card>
+  <Card title="Prevent regressions" icon="shield-check" href="/copilot/auto-healing">
+    Catch regressions in CI and repair tests when your UI changes.
+  </Card>
+</CardGroup>

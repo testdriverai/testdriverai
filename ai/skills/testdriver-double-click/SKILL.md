@@ -1,102 +1,81 @@
 ---
 name: testdriver:double-click
-description: Perform a double-click action on an element or at specific coordinates
+description: Double-click an element you found, for example to open a file or select a word.
 ---
 <!-- Generated from double-click.mdx. DO NOT EDIT. -->
 
-## Overview
-
-The `doubleClick()` method does a double-click action on an element. You can call it on an [`Element`](/core-concepts/elements) instance. Or you can use it with a selector.
-
-## Syntax
+Double-click an element you've located with [`find()`](/find):
 
 ```javascript
-// Double-click on an element
-await element.doubleClick();
-
-// Double-click using a selector
-await ai.doubleClick('selector');
+await testdriver.find('report.pdf in the file list').doubleClick();
 ```
 
-## Parameters
+## element.doubleClick()
 
-When called on an `Element`, no parameters are required.
+Double-clicks the element at the point where `find()` located it. It's the same as `element.click('double-click')`.
 
-When called directly on the AI client:
+```typescript
+element.doubleClick(): Promise<void>
+```
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `selector` | `string` | The selector describing the element to double-click |
+It takes no parameters.
 
-## Returns
+### Errors
 
-It returns a `Promise<void>`. The promise resolves when the double-click action completes.
+Throws an `ElementNotFoundError` if `find()` didn't locate the element. See [click()](/click#errors) for how to check `found()` first.
+
+## Double-click at coordinates
+
+The client has no `doubleClick()` method. To double-click a point on the screen, pass `action: 'double-click'` to [`testdriver.click()`](/click#testdriver-click-options):
+
+```javascript
+await testdriver.click({ x: 640, y: 360, action: 'double-click' });
+```
+
+Prefer `element.doubleClick()`, which keeps working when the layout or screen size changes.
 
 ## Examples
 
-### Double-Click on Found Element
+### Open a file in VS Code
 
 ```javascript
-const fileItem = await ai.find('README.md file');
-await fileItem.doubleClick();
+await testdriver.find('package.json in the Explorer sidebar').doubleClick();
+await testdriver.assert('package.json is open in the editor');
 ```
 
-### Direct Double-Click with Selector
+### Select a word
 
 ```javascript
-await ai.doubleClick('README.md in the file list');
+await testdriver.find('the word "Checkout" in the page heading').doubleClick();
+await testdriver.pressKeys(['ctrl', 'c']);
 ```
 
-### Opening Files in VS Code
+## Complete example
 
-```javascript
-import { test } from 'vitest';
-import { vscode } from '@testdriver/sdk';
+```javascript tests/open-file.test.mjs
+import { describe, expect, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
 
-test('opens a file by double-clicking', async () => {
-  const { ai } = await vscode();
-  
-  // Double-click to open a file in the explorer
-  await ai.doubleClick('package.json in the file explorer');
-  
-  // Verify the file opened
-  const editor = await ai.find('text editor showing package.json');
-  expect(editor).toBeTruthy();
+describe('VS Code', () => {
+  it('opens a file from the Explorer', async (context) => {
+    const testdriver = TestDriver(context);
+    await testdriver.exec({
+      language: 'sh',
+      code: 'mkdir -p /tmp/my-project && echo "{}" > /tmp/my-project/package.json',
+    });
+    await testdriver.provision.vscode({ workspace: '/tmp/my-project' });
+
+    await testdriver.find('package.json in the Explorer sidebar').doubleClick();
+
+    const result = await testdriver.assert('package.json is open in the editor');
+    expect(result).toBe(true);
+  });
 });
 ```
 
-### Opening Folders in File Manager
+## Related
 
-```javascript
-import { test } from 'vitest';
-import { chrome } from '@testdriver/sdk';
-
-test('navigates folders in Google Drive', async () => {
-  const { ai } = await chrome('https://drive.google.com');
-  
-  // Double-click to open a folder
-  await ai.doubleClick('Documents folder');
-  
-  // Wait for folder to open
-  await ai.find('breadcrumb showing Documents');
-});
-```
-
-### Selecting Text with Double-Click
-
-```javascript
-// Double-click to select a word
-await ai.doubleClick('word "TestDriver" in the paragraph');
-
-// Verify selection
-const selectedText = await ai.exec('window.getSelection().toString()');
-expect(selectedText).toBe('TestDriver');
-```
-
-## Related Methods
-
-- [`click()`](/click) - Single click on an element
-- [`rightClick()`](/right-click) - Right-click to open context menu
-- [`mouseDown()`](/mouse-down) - Press mouse button without releasing
-- [`mouseUp()`](/mouse-up) - Release mouse button
-- [`hover()`](/hover) - Move mouse over element without clicking
+- [click()](/click): single clicks, and clicks at coordinates
+- [rightClick()](/right-click): open a context menu
+- [find()](/find): locate the element to double-click
+- [Perform actions](/performing-actions): every kind of action in one guide

@@ -443,7 +443,7 @@ class Element {
    * @returns {Promise<Element>} This element instance
    */
   async find(newDescription, options) {
-    // Handle timeout/polling option (default: 30s)
+    // Handle timeout/polling option (default: 10s, polling every 5s)
     const timeout = typeof options === "object" && options?.timeout !== undefined
       ? options.timeout
       : 10000;
@@ -623,7 +623,7 @@ class Element {
         this.sdk.emitter.emit(events.log.log, notFoundMessage);
       }
     } catch (error) {
-      // A rejected or missing OpenRouter key breaks every find the same way.
+      // A rejected or missing Google key breaks every find the same way.
       // Reporting it as "element not found" hides the one thing the user needs
       // to know, so it escapes instead of being folded into the not-found path.
       if (error.isConfigError) {
@@ -1447,7 +1447,7 @@ function normalizeRedrawOptions(opts) {
  * @typedef {'keyboard' | 'mouse'} ScrollMethod
  * @typedef {'ai' | 'turbo'} TextMatchMethod
  * @typedef {'sh' | 'pwsh'} ExecLanguage
- * @typedef {'\\t' | '\n' | '\r' | ' ' | '!' | '"' | '#' | '$' | '%' | '&' | "'" | '(' | ')' | '*' | '+' | ',' | '-' | '.' | '/' | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | ':' | ';' | '<' | '=' | '>' | '?' | '@' | '[' | '\\' | ']' | '^' | '_' | '`' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k' | 'l' | 'm' | 'n' | 'o' | 'p' | 'q' | 'r' | 's' | 't' | 'u' | 'v' | 'w' | 'x' | 'y' | 'z' | '{' | '|' | '}' | '~' | 'accept' | 'add' | 'alt' | 'altleft' | 'altright' | 'apps' | 'backspace' | 'browserback' | 'browserfavorites' | 'browserforward' | 'browserhome' | 'browserrefresh' | 'browsersearch' | 'browserstop' | 'capslock' | 'clear' | 'convert' | 'ctrl' | 'ctrlleft' | 'ctrlright' | 'decimal' | 'del' | 'delete' | 'divide' | 'down' | 'end' | 'enter' | 'esc' | 'escape' | 'execute' | 'f1' | 'f10' | 'f11' | 'f12' | 'f13' | 'f14' | 'f15' | 'f16' | 'f17' | 'f18' | 'f19' | 'f2' | 'f20' | 'f21' | 'f22' | 'f23' | 'f24' | 'f3' | 'f4' | 'f5' | 'f6' | 'f7' | 'f8' | 'f9' | 'final' | 'fn' | 'hanguel' | 'hangul' | 'hanja' | 'help' | 'home' | 'insert' | 'junja' | 'kana' | 'kanji' | 'launchapp1' | 'launchapp2' | 'launchmail' | 'launchmediaselect' | 'left' | 'modechange' | 'multiply' | 'nexttrack' | 'nonconvert' | 'num0' | 'num1' | 'num2' | 'num3' | 'num4' | 'num5' | 'num6' | 'num7' | 'num8' | 'num9' | 'numlock' | 'pagedown' | 'pageup' | 'pause' | 'pgdn' | 'pgup' | 'playpause' | 'prevtrack' | 'print' | 'printscreen' | 'prntscrn' | 'prtsc' | 'prtscr' | 'return' | 'right' | 'scrolllock' | 'select' | 'separator' | 'shift' | 'shiftleft' | 'shiftright' | 'sleep' | 'space' | 'stop' | 'subtract' | 'tab' | 'up' | 'volumedown' | 'volumemute' | 'volumeup' | 'win' | 'winleft' | 'winright' | 'yen' | 'command' | 'option' | 'optionleft' | 'optionright'} KeyboardKey
+ * @typedef {'\\t' | '\n' | '\r' | ' ' | '!' | '"' | '#' | '$' | '%' | '&' | "'" | '(' | ')' | '*' | '+' | ',' | '-' | '.' | '/' | '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | ':' | ';' | '<' | '=' | '>' | '?' | '@' | '[' | '\\' | ']' | '^' | '_' | '`' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i' | 'j' | 'k' | 'l' | 'm' | 'n' | 'o' | 'p' | 'q' | 'r' | 's' | 't' | 'u' | 'v' | 'w' | 'x' | 'y' | 'z' | '{' | '|' | '}' | '~' | 'accept' | 'add' | 'alt' | 'altleft' | 'altright' | 'apps' | 'backspace' | 'browserback' | 'browserfavorites' | 'browserforward' | 'browserhome' | 'browserrefresh' | 'browsersearch' | 'browserstop' | 'capslock' | 'clear' | 'convert' | 'ctrl' | 'ctrlleft' | 'ctrlright' | 'decimal' | 'del' | 'delete' | 'divide' | 'down' | 'end' | 'enter' | 'esc' | 'escape' | 'execute' | 'f1' | 'f10' | 'f11' | 'f12' | 'f13' | 'f14' | 'f15' | 'f16' | 'f17' | 'f18' | 'f19' | 'f2' | 'f20' | 'f21' | 'f22' | 'f23' | 'f24' | 'f3' | 'f4' | 'f5' | 'f6' | 'f7' | 'f8' | 'f9' | 'final' | 'fn' | 'hanguel' | 'hangul' | 'hanja' | 'help' | 'home' | 'insert' | 'junja' | 'kana' | 'kanji' | 'launchapp1' | 'launchapp2' | 'launchmail' | 'launchmediaselect' | 'left' | 'modechange' | 'multiply' | 'nexttrack' | 'nonconvert' | 'num0' | 'num1' | 'num2' | 'num3' | 'num4' | 'num5' | 'num6' | 'num7' | 'num8' | 'num9' | 'numlock' | 'pagedown' | 'pageup' | 'pause' | 'pgdn' | 'pgup' | 'playpause' | 'prevtrack' | 'print' | 'printscreen' | 'prntscrn' | 'prtsc' | 'prtscr' | 'return' | 'right' | 'scrolllock' | 'select' | 'separator' | 'shift' | 'shiftleft' | 'shiftright' | 'sleep' | 'space' | 'stop' | 'subtract' | 'tab' | 'up' | 'volumedown' | 'volumemute' | 'volumeup' | 'win' | 'winleft' | 'winright' | 'yen' | 'command' | 'option' | 'optionleft' | 'optionright' | 'cmdorctrl' | 'altoroption'} KeyboardKey
  */
 
 const TestDriverAgent = require("./agent/index.js");
@@ -1544,6 +1544,11 @@ class TestDriverSDK {
     this.sandboxInstance = options.sandboxInstance || null;
     this.e2bTemplateId = options.e2bTemplateId || null;
 
+    // Claim one of the team's own runners (runner/index.js, e.g. local VMs)
+    // instead of creating a cloud sandbox. Waits for a free one.
+    this.pool =
+      options.pool !== undefined ? !!options.pool : process.env.TD_POOL === "true";
+
     // Store reconnect preference from options
     this.reconnect =
       options.reconnect !== undefined ? options.reconnect : false;
@@ -1576,7 +1581,9 @@ class TestDriverSDK {
     // To enable cache, provide a cacheKey when calling find() or findAll()
     // Also support TD_NO_CACHE environment variable and cache: false option for backwards compatibility
     const cacheExplicitlyDisabled =
-      options.cache === false || process.env.TD_NO_CACHE === "true";
+      options.cache === false ||
+      options.cache?.enabled === false ||
+      process.env.TD_NO_CACHE === "true";
 
     // Track whether cache was explicitly disabled (not just default)
     this._cacheExplicitlyDisabled = cacheExplicitlyDisabled;
@@ -1780,6 +1787,10 @@ class TestDriverSDK {
    * @private
    */
   async _getDashcamChromeExtensionPath() {
+    if (this.os === "mac" || this.os === "darwin") {
+      // /usr/lib is read-only on macOS; a Mac sandbox links the extension here.
+      return "/usr/local/lib/node_modules/dashcam-chrome/build";
+    }
     if (this.os !== "windows") {
       return "/usr/lib/node_modules/dashcam-chrome/build";
     }
@@ -2130,6 +2141,11 @@ CAPTCHA_SOLVER_EOF`,
     };
 
     // Set agent properties for buildEnv to use
+    // A sandboxId the user passed (not one loaded from .testdriver/last-sandbox)
+    // is honored even in CI, where buildEnv otherwise always creates a new sandbox.
+    this.agent.explicitSandboxId = !!(
+      connectOptions.sandboxId || this.options?.sandboxId
+    );
     if (connectOptions.sandboxId) {
       this.agent.sandboxId = connectOptions.sandboxId;
     } else if (this.sandboxId) {
@@ -2167,6 +2183,8 @@ CAPTCHA_SOLVER_EOF`,
     } else if (this.e2bTemplateId) {
       this.agent.e2bTemplateId = this.e2bTemplateId;
     }
+    this.agent.pool =
+      connectOptions.pool !== undefined ? !!connectOptions.pool : this.pool;
     // Use os from connectOptions if provided, otherwise fall back to this.os
     if (connectOptions.os !== undefined) {
       this.agent.sandboxOs = connectOptions.os;
@@ -2671,7 +2689,7 @@ CAPTCHA_SOLVER_EOF`,
     } catch (error) {
       const duration = Date.now() - startTime;
 
-      // A rejected or missing OpenRouter key isn't "zero elements matched" —
+      // A rejected or missing Google key isn't "zero elements matched" —
       // returning [] here would hide the only thing the user can act on.
       if (error.isConfigError) {
         this._lastPromiseSettled = true;
@@ -2797,7 +2815,8 @@ CAPTCHA_SOLVER_EOF`,
       
       switch (methodName) {
         case "type":
-          // For type, use the text being typed (truncated)
+          // For type, use the text being typed (truncated), masked if secret
+          if (args[1] && typeof args[1] === "object" && args[1].secret) return "****";
           return typeof firstArg === "string" ? firstArg.substring(0, 20) : "";
         case "pressKeys":
           // For pressKeys, show the keys
@@ -3047,7 +3066,7 @@ CAPTCHA_SOLVER_EOF`,
    * @example
    * // Find clickable elements
    * const result = await testdriver.parse();
-   * const clickable = result.elements.filter(e => e.interactivity === 'clickable');
+   * const clickable = result.elements.filter(e => e.interactivity);
    *
    * @example
    * // Find text content

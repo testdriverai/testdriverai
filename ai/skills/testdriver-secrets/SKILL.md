@@ -1,115 +1,117 @@
 ---
 name: testdriver:secrets
-description: Securely manage passwords and sensitive data in your tests
+description: Keep passwords and tokens out of your test code and TestDriver's logs.
 ---
 <!-- Generated from secrets.mdx. DO NOT EDIT. -->
 
-Protect sensitive information such as passwords, API keys, and tokens in your TestDriver tests.
+Store credentials outside your code, and mark them as secret when you type them.
 
-## Typing Secrets Securely
+- Read passwords and tokens from environment variables, never from the test file.
+- Type them with `secret: true` so TestDriver doesn't log or store them.
 
-When you type sensitive information such as passwords, use the `secret: true` option. This stops TestDriver from a log or a store of the value:
+## Type a secret
 
-```javascript
-import { test } from 'vitest';
-import { chrome } from 'testdriverai/presets';
+Pass `{ secret: true }` to [`type()`](/type) for any sensitive value. Click the field first, then type:
 
-test('login with secure password', async (context) => {
-  const { testdriver } = await chrome(context, { 
-    url: 'https://myapp.com/login' 
-  });
+```javascript tests/login.test.mjs
+import { expect, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
 
-  await testdriver.find('email input').click();
-  await testdriver.type(process.env.TD_USERNAME);
-  
-  await testdriver.find('password input').click();
-  // Password is masked in logs and recordings
-  await testdriver.type(process.env.TD_PASSWORD, { secret: true });
-  
-  await testdriver.find('login button').click();
-  await testdriver.assert('dashboard is visible');
+it('signs in', async (context) => {
+  const testdriver = TestDriver(context);
+  await testdriver.provision.chrome({ url: `${process.env.APP_URL}/login` });
+
+  const usernameField = await testdriver.find('Username input field');
+  await usernameField.click();
+  await testdriver.type(process.env.TEST_USERNAME);
+
+  const passwordField = await testdriver.find('Password input field');
+  await passwordField.click();
+  await testdriver.type(process.env.TEST_PASSWORD, { secret: true });
+
+  const signInButton = await testdriver.find('Sign in button below the password field');
+  await signInButton.click();
+
+  const result = await testdriver.assert('the dashboard is visible');
+  expect(result).toBe(true);
 });
 ```
 
-<Note>
-When you set `secret: true`, the typed text shows as `****` in all logs, recordings, and dashcam output.
-</Note>
+## What `secret: true` hides
 
-## Storing Secrets in GitHub
+With `secret: true`, TestDriver replaces the text with `****`:
 
-Store sensitive credentials as GitHub repository secrets. Then they are never in your code:
+- In the SDK's console output.
+- In the record of the action that TestDriver stores for the test run.
+
+With [`autoScreenshots`](/options#param-auto-screenshots) on, the typed text is also left out of screenshot file names.
+
+The text is still typed into the sandbox, so `secret: true` can't hide what the screen shows. If the field displays its contents, the value appears in the [Dashcam](/dashcam) recording and in screenshots. Password fields usually mask what you type, but plain text fields don't.
+
+## Store secrets locally
+
+TestDriver loads a `.env` file in your project root automatically. Put your local credentials there:
+
+```bash .env
+TD_API_KEY=your_api_key
+APP_URL=https://staging.example.com
+TEST_USERNAME=qa@example.com
+TEST_PASSWORD=your_test_password
+```
+
+Add `.env` to `.gitignore` so it's never committed:
+
+```bash .gitignore
+.env
+```
+
+## Store secrets in CI
+
+In GitHub Actions, store each credential as a repository secret:
 
 <Steps>
-  <Step title="Navigate to Repository Settings">
-    Go to your GitHub repository → **Settings** → **Secrets and variables** → **Actions**
+  <Step title="Open your repository's secrets">
+    In GitHub, go to **Settings** > **Secrets and variables** > **Actions**.
   </Step>
-  <Step title="Add Repository Secrets">
-    Click **New repository secret** and add your secrets:
-    - `TD_API_KEY` - Your TestDriver API key
-    - `TD_USERNAME` - Test account username
-    - `TD_PASSWORD` - Test account password
+  <Step title="Add each secret">
+    Click **New repository secret** and add `TEST_USERNAME` and `TEST_PASSWORD`.
   </Step>
-  <Step title="Use in GitHub Actions">
-    Reference secrets in your workflow file:
-    ```yaml .github/workflows/test.yml
+  <Step title="Pass them to the test step">
+    Map the secrets to environment variables in your workflow:
+
+    ```yaml .github/workflows/testdriver.yml
     - name: Run TestDriver tests
+      run: npx vitest run
       env:
-        TD_API_KEY: ${{ secrets.TD_API_KEY }}
-        TD_USERNAME: ${{ secrets.TD_USERNAME }}
-        TD_PASSWORD: ${{ secrets.TD_PASSWORD }}
-      run: vitest run
+        APP_URL: https://staging.example.com
+        TEST_USERNAME: ${{ secrets.TEST_USERNAME }}
+        TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
     ```
   </Step>
 </Steps>
 
-## Local Development
+You don't need to store your TestDriver API key this way. The `testdriverai/action` step authenticates with GitHub OIDC. See [Run in CI/CD](/ci-cd) for the full workflow.
 
-For local development, store secrets in a `.env` file:
+## Checklist
 
-```bash .env
-TD_API_KEY=your_api_key_here
-TD_USERNAME=testuser@example.com
-TD_PASSWORD=your_secure_password
-```
+- Type passwords, tokens, and other sensitive values with `secret: true`.
+- Read credentials from environment variables, not from the test file.
+- Keep `.env` out of version control.
+- Use test accounts with only the access your tests need.
 
-<Warning>
-Never commit `.env` files to version control. Add `.env` to your `.gitignore` file.
-</Warning>
+## Next steps
 
-## Complete Example
-
-Here's a full login test with proper secrets handling:
-
-```javascript tests/login.test.js
-import { test, expect } from 'vitest';
-import { chrome } from 'testdriverai/presets';
-
-test('secure login flow', async (context) => {
-  const { testdriver } = await chrome(context, { 
-    url: process.env.TD_WEBSITE || 'https://staging.myapp.com'
-  });
-
-  // Enter username (not sensitive)
-  await testdriver.find('email input').click();
-  await testdriver.type(process.env.TD_USERNAME);
-  
-  // Enter password securely
-  await testdriver.find('password input').click();
-  await testdriver.type(process.env.TD_PASSWORD, { secret: true });
-  
-  // Submit login
-  await testdriver.find('login button').click();
-  
-  // Verify successful login
-  const loggedIn = await testdriver.assert('user is logged in');
-  expect(loggedIn).toBeTruthy();
-});
-```
-
-<Card title="Secrets Best Practices" icon="shield-check">
-  - **Always use `secret: true`** when typing passwords, tokens, or sensitive data
-  - **Use environment variables** to keep secrets out of code
-  - **Store secrets in your CI provider** (GitHub Actions, GitLab CI, etc.)
-  - **Never commit secrets** to version control
-  - **Rotate secrets regularly** to maintain security
-</Card>
+<CardGroup cols={2}>
+  <Card title="Use variables and test data" icon="square-root-variable" href="/variables">
+    Drive tests with environment variables and fixtures.
+  </Card>
+  <Card title="type()" icon="keyboard" href="/type">
+    Every option for typing text.
+  </Card>
+  <Card title="Run in CI/CD" icon="code-branch" href="/ci-cd">
+    Authenticate and run tests in your pipeline.
+  </Card>
+  <Card title="Reuse code" icon="recycle" href="/reusable-code">
+    Put your login steps in a shared helper.
+  </Card>
+</CardGroup>

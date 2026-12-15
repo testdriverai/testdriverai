@@ -1,52 +1,54 @@
 ---
-title: "wait"
+title: "wait()"
 sidebarTitle: "wait"
-description: "Pause the execution of the script for a specified duration."
+description: "Pause the test for a fixed number of milliseconds."
 icon: "clock"
-"mode": "wide"
+mode: "wide"
 ---
 
-## Description
-
-The `wait` method stops the test for a number of milliseconds. Then it continues. Use this to add delays between actions, to wait for animations to complete, or to let state changes become stable.
-
-## Syntax
+Pause the test for a fixed time, for example while an animation finishes:
 
 ```javascript
-await testdriver.wait(timeout);
+await testdriver.find('Menu toggle').click();
+await testdriver.wait(1000);
 ```
 
-## Arguments
+To wait for an element to appear, don't use `wait()`. Use [`find()`](/find) with a `timeout`, which continues as soon as the element shows up:
 
-| Argument  | Type     | Default | Description                           |
-| --------- | -------- | ------- | ------------------------------------- |
-| `timeout` | `number` | `3000`  | The duration in milliseconds to wait. |
+```javascript
+await testdriver.find('Order confirmation message', { timeout: 30000 });
+```
+
+## Signature
+
+```typescript
+testdriver.wait(timeout?: number): Promise<void>
+```
+
+## Parameters
+
+<ParamField path="timeout" type="number" default="3000">
+  How long to pause, in milliseconds.
+</ParamField>
 
 ## Examples
 
+### Let a transition finish
+
 ```javascript
-// Wait 2 seconds for an animation to complete
-await testdriver.find('submit button').click();
-await testdriver.wait(2000);
-
-// Wait 5 seconds
-await testdriver.wait(5000);
-
-// Wait with default timeout (3 seconds)
-await testdriver.wait();
+await testdriver.find('Settings tab').click();
+await testdriver.wait(500);
+await testdriver.assert('the Settings panel is fully open');
 ```
 
-## Best Practices
+### Pause for the default time
 
-- **Use it for simple delays**. Wait for animations, transitions, or state changes after an action.
-- **Do not use it to wait for an element**. If you wait for a specific element to show, use `find()` with a `timeout` option:
-  ```javascript
-  // ✅ Better for waiting for elements
-  const element = await testdriver.find('success message', { timeout: 30000 });
+```javascript
+await testdriver.wait(); // 3 seconds
+```
 
-  // ❌ Don't do this for element waiting
-  await testdriver.wait(5000);
-  const element = await testdriver.find('success message');
-  ```
-- Do not use very long timeouts. This keeps the tests efficient.
-- Use it only when necessary. The TestDriver [redraw detection](/performing-actions#waiting-for-dynamic-content) waits automatically for the screen and the network to become stable after each action.
+## Related
+
+- [find()](/find): wait for an element with a `timeout`
+- [Wait for a changing UI](/performing-actions#wait-for-a-changing-ui): choose the right way to wait
+- [Redraw detection](/redraw): wait for the screen to settle after each action

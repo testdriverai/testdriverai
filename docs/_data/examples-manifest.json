@@ -2,16 +2,16 @@
   "$schema": "./examples-manifest.schema.json",
   "examples": {
     "assert.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac863de8ed0de08e9344b7",
-      "lastUpdated": "2026-09-18T00:30:52.923Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f371436b0c5fae7faef2d",
+      "lastUpdated": "2026-12-14T00:23:48.058Z"
     },
     "drag-and-drop.test.mjs": {
       "url": "https://console.testdriver.ai/runs/69a62b3aaa712ecd3dea730a/69a62b42fc0ac3cc632a918b",
       "lastUpdated": "2026-03-03T00:32:25.275Z"
     },
     "exec-pwsh.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac86286cace1c93ae7bc27",
-      "lastUpdated": "2026-09-18T00:31:15.686Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f370d36b0c5fae7faef23",
+      "lastUpdated": "2026-12-14T00:23:49.918Z"
     },
     "match-image.test.mjs": {
       "url": "https://console-test.testdriver.ai/runs/69c8738614b73310c7839412/69c8738c14b73310c783941d",
@@ -21,79 +21,63 @@
       "url": "https://console.testdriver.ai/runs/69a62b3aaa712ecd3dea730a/69a62b99dc33133fc0da9440",
       "lastUpdated": "2026-03-03T00:32:25.282Z"
     },
-    "hover-text-with-description.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac862ce8ed0de08e9344b3",
-      "lastUpdated": "2026-09-18T00:31:19.710Z"
-    },
     "windows-installer.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac862e6cace1c93ae7bc29",
-      "lastUpdated": "2026-09-18T00:34:56.581Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f370e0272171d4527151e",
+      "lastUpdated": "2026-12-14T00:24:05.127Z"
     },
     "exec-output.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac86306cace1c93ae7bc2a",
-      "lastUpdated": "2026-09-18T00:32:05.016Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f370f36b0c5fae7faef25",
+      "lastUpdated": "2026-12-14T00:23:58.714Z"
     },
     "chrome-extension.test.mjs": {
       "url": "https://console-test.testdriver.ai/runs/6a87988fb7cddebeab9bfbea/6a8798913062df0fb9b85592",
       "lastUpdated": "2026-08-21T00:15:47.131Z"
     },
     "launch-vscode-linux.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac862a6cace1c93ae7bc28",
-      "lastUpdated": "2026-09-18T00:31:58.603Z"
-    },
-    "hover-image.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac8633e8ed0de08e9344b4",
-      "lastUpdated": "2026-09-18T00:30:42.782Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f37140272171d45271527",
+      "lastUpdated": "2026-12-14T00:24:03.249Z"
     },
     "installer.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac8635e8ed0de08e9344b5",
-      "lastUpdated": "2026-09-18T00:30:45.501Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f370e36b0c5fae7faef24",
+      "lastUpdated": "2026-12-14T00:23:42.284Z"
     },
     "type.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac86386cace1c93ae7bc2c",
-      "lastUpdated": "2026-09-18T00:32:11.770Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f371036b0c5fae7faef29",
+      "lastUpdated": "2026-12-14T00:23:59.382Z"
     },
     "press-keys.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac863a6cace1c93ae7bc2d",
-      "replayUrl": "https://console-test.testdriver.ai/replay/6aac886a6cace1c93ae7bc67?share=B6RBFQZ989OsFu83Y8jyA",
-      "embedUrl": "https://console-test.testdriver.ai/replay/6aac886a6cace1c93ae7bc67?share=B6RBFQZ989OsFu83Y8jyA&embed=true",
-      "lastUpdated": "2026-09-18T00:40:16.279Z"
-    },
-    "scroll-keyboard.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac86426cace1c93ae7bc2f",
-      "lastUpdated": "2026-09-18T00:32:20.774Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f370f36b0c5fae7faef27",
+      "replayUrl": "https://console-test.testdriver.ai/replay/6b1f376036b0c5fae7faef4c?share=8LTE9rRG80FrXvzwgAyfw",
+      "embedUrl": "https://console-test.testdriver.ai/replay/6b1f376036b0c5fae7faef4c?share=8LTE9rRG80FrXvzwgAyfw&embed=true",
+      "lastUpdated": "2026-12-14T00:25:09.228Z"
     },
     "scroll.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac864a6cace1c93ae7bc32",
-      "lastUpdated": "2026-09-18T00:31:47.502Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f371336b0c5fae7faef2c",
+      "lastUpdated": "2026-12-14T00:23:54.484Z"
     },
     "scroll-until-image.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac86436cace1c93ae7bc30",
-      "lastUpdated": "2026-09-18T00:31:00.262Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f37110272171d45271522",
+      "lastUpdated": "2026-12-14T00:23:45.879Z"
     },
     "prompt.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac8645e8ed0de08e9344b8",
-      "lastUpdated": "2026-09-18T00:32:24.992Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f371236b0c5fae7faef2b",
+      "lastUpdated": "2026-12-14T00:24:01.309Z"
     },
     "focus-window.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac86476cace1c93ae7bc31",
-      "lastUpdated": "2026-09-18T00:32:26.823Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f37120272171d45271524",
+      "lastUpdated": "2026-12-14T00:24:01.877Z"
     },
     "captcha-api.test.mjs": {
       "url": "https://console.testdriver.ai/runs/698f7df69e27ce1528d7d087/698f7fb0d3b320ad547d9d44",
       "lastUpdated": "2026-02-13T19:55:05.951Z"
     },
     "element-not-found.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac864ce8ed0de08e9344b9",
-      "lastUpdated": "2026-09-18T00:31:49.764Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f37130272171d45271526",
+      "lastUpdated": "2026-12-14T00:23:55.182Z"
     },
     "formatted-logging.test.mjs": {
       "url": "https://console-test.testdriver.ai/runs/69c8738614b73310c7839412/69c873a714b73310c7839450",
       "lastUpdated": "2026-03-29T00:36:10.628Z"
-    },
-    "hover-text.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac864e6cace1c93ae7bc33",
-      "lastUpdated": "2026-09-18T00:31:52.017Z"
     },
     "no-provision.test.mjs": {
       "url": "https://console.testdriver.ai/runs/69a62b3aaa712ecd3dea730a/69a62b7706a177a05bccd1cf",
@@ -138,12 +122,12 @@
       "lastUpdated": "2026-02-13T19:55:05.953Z"
     },
     "findall-coffee-icons.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac863f6cace1c93ae7bc2e",
-      "lastUpdated": "2026-09-18T00:30:55.342Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f37110272171d45271523",
+      "lastUpdated": "2026-12-14T00:23:45.528Z"
     },
     "parse.test.mjs": {
-      "url": "https://console-test.testdriver.ai/runs/6aac86256cace1c93ae7bc25/6aac8651e8ed0de08e9344ba",
-      "lastUpdated": "2026-09-18T00:31:54.366Z"
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f371536b0c5fae7faef2e",
+      "lastUpdated": "2026-12-14T00:23:56.368Z"
     },
     "flake-diffthreshold-001.test.mjs": {
       "url": "https://console.testdriver.ai/runs/69a62b3aaa712ecd3dea730a/69a62bcafc0ac3cc632a91aa",
@@ -180,6 +164,26 @@
     "exec-stream-logs.test.mjs": {
       "url": "https://console-test.testdriver.ai/runs/69c9c4feffa05350a7d3abc1/69c9c520ffa05350a7d3abd9",
       "lastUpdated": "2026-03-30T00:35:14.437Z"
+    },
+    "click-icon.test.mjs": {
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f371036b0c5fae7faef2a",
+      "replayUrl": "https://console-test.testdriver.ai/replay/6b1f37c30272171d4527154c?share=M5jZVkx9qEDPK76SRR5Kdg",
+      "embedUrl": "https://console-test.testdriver.ai/replay/6b1f37c30272171d4527154c?share=M5jZVkx9qEDPK76SRR5Kdg&embed=true",
+      "lastUpdated": "2026-12-14T00:26:48.189Z"
+    },
+    "click-button.test.mjs": {
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f37130272171d45271525",
+      "lastUpdated": "2026-12-14T00:24:02.066Z"
+    },
+    "add-to-cart.test.mjs": {
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f370f36b0c5fae7faef26",
+      "lastUpdated": "2026-12-14T00:23:42.967Z"
+    },
+    "navigate-and-scroll.test.mjs": {
+      "url": "https://console-test.testdriver.ai/runs/6b1f370c0272171d4527151c/6b1f37110272171d45271521",
+      "replayUrl": "https://console-test.testdriver.ai/replay/6b1f37ed0272171d45271554?share=2JNBu5nyG9Hlaj9hW9eMWw",
+      "embedUrl": "https://console-test.testdriver.ai/replay/6b1f37ed0272171d45271554?share=2JNBu5nyG9Hlaj9hW9eMWw&embed=true",
+      "lastUpdated": "2026-12-14T00:27:29.493Z"
     }
   }
 }

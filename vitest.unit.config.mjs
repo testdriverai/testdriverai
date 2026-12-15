@@ -5,7 +5,7 @@ import { fileURLToPath } from "url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const monoRoot = resolve(__dirname, "..");
 
-// Unit tests for SDK and runner internals — pure, no sandbox, no network.
+// Unit tests for SDK, runner, and Eve internals: no sandbox, no network.
 //
 // Kept separate from vitest.config.mjs, which drives the real end-to-end
 // examples: that config provisions live sandboxes, resolves per-channel API
@@ -22,6 +22,7 @@ export default defineConfig({
       "sdk/agent/**/*.test.mjs",
       "sdk/lib/**/*.test.mjs",
       "runner/lib/**/*.test.mjs",
+      "eve/agent/lib/**/*.test.mjs",
     ],
     // Don't let the e2e suites' fixtures/setup leak in.
     setupFiles: [],

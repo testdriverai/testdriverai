@@ -29,6 +29,7 @@
 
 import type { IncomingMessage } from "http";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
+import { brand } from "./brand.js";
 
 /** Whether OAuth enforcement is enabled for the HTTP transport. */
 export function isOAuthEnabled(): boolean {
@@ -109,13 +110,16 @@ function publicOrigin(req: IncomingMessage): string {
   return `${requestScheme(req)}://${host}`;
 }
 
-/** The public URL clients use to reach this server's MCP endpoint. */
+/**
+ * The public URL clients use to reach this server's MCP endpoint — the RFC 9728
+ * `resource`. Clients refuse the OAuth flow unless it matches the URL they were
+ * configured with, so it is always derived from the same origin as the
+ * authorization server above and never pinned separately: one app answers on
+ * several hosts (its `*.fly.dev` name and a custom domain such as
+ * mcp.testdriver.ai), and a pinned value is wrong on all but one of them.
+ */
 function resourceUrl(req: IncomingMessage, mcpPath: string): string {
-  if (process.env.TD_MCP_RESOURCE) {
-    return process.env.TD_MCP_RESOURCE;
-  }
-  const host = req.headers["x-forwarded-host"] || req.headers.host;
-  return `${requestScheme(req)}://${host}${mcpPath}`;
+  return `${publicOrigin(req)}${mcpPath}`;
 }
 
 /**
@@ -134,7 +138,7 @@ export function protectedResourceMetadata(
     authorization_servers: [publicOrigin(req)],
     bearer_methods_supported: ["header"],
     scopes_supported: SCOPES_SUPPORTED,
-    resource_documentation: "https://docs.testdriver.ai",
+    resource_documentation: brand.docsUrl,
   };
 }
 
@@ -197,8 +201,7 @@ export function wwwAuthenticate(
   req: IncomingMessage,
   opts?: { error?: string; description?: string },
 ): string {
-  const host = req.headers["x-forwarded-host"] || req.headers.host;
-  const metadataUrl = `${requestScheme(req)}://${host}/.well-known/oauth-protected-resource`;
+  const metadataUrl = `${publicOrigin(req)}/.well-known/oauth-protected-resource`;
   let challenge = `Bearer resource_metadata="${metadataUrl}"`;
   if (opts?.error) {
     challenge += `, error="${opts.error}"`;

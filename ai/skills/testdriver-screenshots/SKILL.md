@@ -1,184 +1,130 @@
 ---
 name: testdriver:screenshots
-description: Capture and manage screenshots during test execution
+description: Save screenshots of the sandbox by hand or automatically around each command.
 ---
 <!-- Generated from screenshots.mdx. DO NOT EDIT. -->
 
-## Overview
+TestDriver can save screenshots of the sandbox to your machine while a test runs.
 
-TestDriver can capture screenshots by hand at any point during a test. It can also capture them automatically before and after each command. TestDriver saves the screenshots to a structured directory. This makes debug easy.
+- Call [`screenshot()`](/screenshot) to save one at a specific point.
+- Turn on `autoScreenshots` to save one before and after each command, named after the line that ran it.
 
-## Manual Screenshots
+Both kinds are saved as PNG files in `.testdriver/screenshots/<test file>/`.
 
-Use `testdriver.screenshot()` to capture the present screen:
+## Save a screenshot by hand
 
-```javascript
-const path = await testdriver.screenshot();
-console.log('Saved to:', path);
-// .testdriver/screenshots/my-test/screenshot-1719849312345.png
-```
+Call `screenshot()` with an optional file name. It resolves to the absolute path of the saved file:
 
-### Options
+```javascript tests/login.test.mjs
+import { describe, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
 
-```javascript
-await testdriver.screenshot(filename?)
-```
+describe('Login', () => {
+  it('loads the login page', async (context) => {
+    const testdriver = TestDriver(context);
+    await testdriver.provision.chrome({ url: 'https://testdriver-sandbox.vercel.app/login' });
 
-<ParamField path="filename" type="string">
-  A custom filename for the screenshot. TestDriver adds `.png` automatically if it is not there. If you do not give this, the default is `screenshot-<timestamp>.png`.
-</ParamField>
-
-**Returns:** `Promise<string>` — the absolute file path of the saved screenshot.
-
-```javascript
-// Default filename
-await testdriver.screenshot();
-// → .testdriver/screenshots/my-test/screenshot-1719849312345.png
-
-// Custom filename
-await testdriver.screenshot('login-page');
-// → .testdriver/screenshots/my-test/login-page.png
-
-// With .png extension
-await testdriver.screenshot('dashboard-loaded.png');
-// → .testdriver/screenshots/my-test/dashboard-loaded.png
-```
-
-## Auto Screenshots
-
-Enable automatic screenshots before and after every command:
-
-```javascript
-const testdriver = new TestDriver({
-  autoScreenshots: true,
+    const filePath = await testdriver.screenshot('login-page');
+    console.log(filePath);
+    // /path/to/project/.testdriver/screenshots/login.test/login-page.png
+  });
 });
 ```
 
-<ParamField path="autoScreenshots" type="boolean" default={false}>
-  When `true`, captures a screenshot before and after every SDK command (`click`, `type`, `find`, `scroll`, `hover`, `pressKeys`, `assert`, `exec`, etc.). On error, an error-phase screenshot replaces the after-phase screenshot.
-</ParamField>
+- TestDriver adds `.png` if the name doesn't end with it.
+- Without a name, the file is called `screenshot-<timestamp>.png`.
 
-### Filename Format
+See [screenshot()](/screenshot) for the full reference.
 
-Auto-screenshots follow this naming convention:
+## Save screenshots automatically
 
+Set `autoScreenshots: true` when you create the client:
+
+```javascript
+const testdriver = TestDriver(context, { autoScreenshots: true });
 ```
-<seq>-<action>-<phase>-L<line>-<description>.png
+
+TestDriver then saves a screenshot before each command and another after it. When a command fails, it saves an `error` screenshot instead of the `after` one. A failed screenshot never fails the command.
+
+Automatic screenshots are off by default because each one is an extra capture from the sandbox.
+
+### Which commands are captured
+
+- `find()` and `findAll()`.
+- Methods you call on the client, such as `testdriver.click()`, `type()`, `pressKeys()`, `scroll()`, `hover()`, `wait()`, `assert()`, `extract()`, `exec()`, and `focusApplication()`.
+
+<Note>
+  Methods you call on an element, such as `element.click()` or `element.hover()`, aren't captured. The `find()` that returned the element is.
+</Note>
+
+### File names
+
+Each automatic screenshot is named:
+
+```text
+<sequence>-<command>-<phase>-L<line>-<description>.png
 ```
 
-| Part | Description | Example |
-|---|---|---|
-| `seq` | 3-digit zero-padded sequence number | `001` |
-| `action` | Command name | `click`, `type`, `find` |
+| Part | Meaning | Example |
+| --- | --- | --- |
+| `sequence` | Three-digit counter, in the order screenshots were taken | `001` |
+| `command` | The method that ran | `find`, `type`, `assert` |
 | `phase` | `before`, `after`, or `error` | `before` |
-| `L<line>` | Source line number from your test file | `L42` |
-| `description` | Sanitized from command arguments (max 30 chars) | `submit-button` |
+| `L<line>` | The line in your test file that called the command | `L15` |
+| `description` | Taken from the command's arguments, as below | `email-input` |
 
-**Examples:**
-```
-001-find-before-L15-login-button.png
-002-find-after-L15-login-button.png
-003-click-before-L16-login-button.png
-004-click-after-L16-login-button.png
-005-type-before-L18-username-field.png
-006-type-error-L18-username-field.png
-```
+The description comes from:
 
-### Phases
+- The description passed to `find()` or `findAll()`.
+- The first 20 characters typed by `type()`, unless you pass `secret: true`.
+- The keys passed to `pressKeys()`, joined with `+`.
+- The direction passed to `scroll()`.
+- The first 30 characters of the text passed to `assert()` or `extract()`.
 
-| Phase | When | Description |
-|---|---|---|
-| `before` | Before command executes | Captures the screen state before the action |
-| `after` | After successful command | Captures the result of the action |
-| `error` | After failed command | Captures the screen at the point of failure (replaces `after`) |
+TestDriver lowercases it, drops anything other than letters, digits, spaces, and hyphens, turns spaces into hyphens, and keeps the first 30 characters.
 
-## Screenshot Directory
+### Example
 
-Screenshots are saved to:
-
-```
-<cwd>/.testdriver/screenshots/<testFileName>/
-```
-
-Where `<testFileName>` is the test file name without its extension. For example, a test at `tests/login.test.mjs` saves screenshots to `.testdriver/screenshots/login.test/`.
-
-### Directory Cleanup
-
-The screenshot directory for each test file is **automatically cleaned** at the start of a test run. This happens once per process per test file to prevent concurrent tests from the same file from interfering with each other.
-
-## Debug Screenshots
-
-Elements have a `saveDebugScreenshot()` method for debugging element detection:
+This test:
 
 ```javascript
-const el = await testdriver.find('submit button');
-
-// Save the screenshot that was used to detect this element
-const debugPath = await el.saveDebugScreenshot();
-console.log('Debug screenshot:', debugPath);
-// → ./debug-screenshot-1719849312345.png
-
-// Custom path
-await el.saveDebugScreenshot('./my-debug.png');
+await testdriver.find('Email input field').click(); // line 15
+await testdriver.type('user@example.com');          // line 16
+await testdriver.assert('the email is filled in');  // line 17
 ```
 
-This saves the screenshot that was captured during the `find()` call, which can be useful for understanding what the AI "saw" when locating the element.
+saves:
 
-## Complete Example
-
-```javascript
-import { describe, it, beforeAll, afterAll } from 'vitest';
-import TestDriver from 'testdriverai';
-
-describe('Screenshot Example', () => {
-  let testdriver;
-
-  beforeAll(async () => {
-    testdriver = new TestDriver({
-      autoScreenshots: true,   // capture every step
-    });
-    await testdriver.ready();
-    await testdriver.provision.chrome({ url: 'https://example.com' });
-  });
-
-  afterAll(async () => {
-    await testdriver.disconnect();
-  });
-
-  it('captures the login flow', async () => {
-    // Auto-screenshots capture before/after each command
-
-    // Manual screenshot for a specific moment
-    await testdriver.screenshot('initial-page-load');
-
-    const username = await testdriver.find('username input');
-    await username.click();
-    await testdriver.type('testuser@example.com');
-
-    await testdriver.screenshot('after-username-entry');
-
-    const password = await testdriver.find('password input');
-    await password.click();
-    await testdriver.type('password123');
-
-    await testdriver.find('login button').click();
-
-    await testdriver.screenshot('after-login-click');
-  });
-});
+```text
+.testdriver/screenshots/login.test/
+  001-find-before-L15-email-input-field.png
+  002-find-after-L15-email-input-field.png
+  003-type-before-L16-userexamplecom.png
+  004-type-after-L16-userexamplecom.png
+  005-assert-before-L17-the-email-is-filled-in.png
+  006-assert-after-L17-the-email-is-filled-in.png
 ```
 
-After running, your screenshot directory will contain:
-```
-.testdriver/screenshots/login-flow.test/
-├── initial-page-load.png
-├── 001-find-before-L18-username-input.png
-├── 002-find-after-L18-username-input.png
-├── 003-click-before-L19-username-input.png
-├── 004-click-after-L19-username-input.png
-├── 005-type-before-L20-testuser-example-com.png
-├── 006-type-after-L20-testuser-example-com.png
-├── after-username-entry.png
-├── 007-find-before-L24-password-input.png
-├── ...
-```
+## Where screenshots are saved
+
+Screenshots go in a folder named after the test file, without its last extension:
+
+| Test file | Folder |
+| --- | --- |
+| `tests/login.test.mjs` | `.testdriver/screenshots/login.test/` |
+| `tests/checkout.spec.js` | `.testdriver/screenshots/checkout.spec/` |
+
+The `.testdriver` folder is created in the directory you run the tests from.
+
+TestDriver deletes a test file's screenshot folder when that file's first test connects to a sandbox. Each folder only holds screenshots from the latest run. Tests in the same file running at the same time don't delete each other's screenshots.
+
+## Review the screenshots
+
+Open the folder after a run, or ask your AI assistant to find and show screenshots by line number. [Debug a failing test](/debugging-with-screenshots#inspect-screenshots-with-your-ai-assistant) explains how to do that with the TestDriver MCP server.
+
+## Related
+
+- [screenshot()](/screenshot): the reference for manual screenshots
+- [Debug a failing test](/debugging-with-screenshots): use replays and screenshots to find out why a test failed
+- [Dashcam](/dashcam): the video recording of each run
+- [Options](/options#preview-and-recording): every client option

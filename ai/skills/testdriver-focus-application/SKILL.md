@@ -1,293 +1,116 @@
 ---
 name: testdriver:focus-application
-description: Bring an application window to the foreground
+description: Bring an open application window to the front of the sandbox desktop.
 ---
 <!-- Generated from focus-application.mdx. DO NOT EDIT. -->
 
-## Overview
-
-Move a specific application window to the front. Make it the active window for interactions.
-
-## Syntax
+Bring an app's window to the front, so your next clicks and keystrokes go to it.
 
 ```javascript
-await testdriver.focusApplication(name)
+await testdriver.focusApplication('Google Chrome');
+```
+
+Use it when your test works across several apps, or after a dialog or another window has taken focus.
+
+<Note>
+  The [`provision`](/provision) methods focus the app they launch, so you don't need this right after `provision.chrome()`, `provision.vscode()`, `provision.electron()`, or `provision.installer()`.
+</Note>
+
+## Signature
+
+```typescript
+testdriver.focusApplication(name: string, options?: object): Promise<string>
 ```
 
 ## Parameters
 
 <ParamField path="name" type="string" required>
-  The application name (for example, `'Google Chrome'`, `'Microsoft Edge'`, `'Notepad'`)
+  The app's name, as it appears in its window title. For example `'Google Chrome'`, `'Notepad'`, or `'Visual Studio Code'`.
+</ParamField>
+
+<ParamField path="options" type="object">
+  <Expandable title="properties">
+    <ParamField path="redraw" type="boolean | object">
+      Wait for the screen to settle after focusing. Uses the client's setting when you leave it out. See [Redraw](/redraw).
+    </ParamField>
+  </Expandable>
 </ParamField>
 
 ## Returns
 
-`Promise<string>` - The result message
+`Promise<string>`. Always resolves to `"The application was focused."`.
+
+## Errors
+
+`focusApplication()` doesn't throw when no window matches. It returns the same message either way.
+
+To confirm the right app is in front, follow it with an [`assert()`](/assert):
+
+```javascript
+await testdriver.focusApplication('Notepad');
+await testdriver.assert('a Notepad window is in the foreground');
+```
+
+## How it matches windows
+
+- **Windows:** TestDriver looks for windows whose title contains `name`. It restores a minimized window, then brings it to the front.
+- **Linux:** TestDriver runs `jumpapp -f <name>`. If that fails, it activates the first window whose title matches `name`, using `xdotool`.
+
+The app must already be running. Launch it first with [`provision`](/provision) or [`exec()`](/exec).
 
 ## Examples
 
-### Common Applications
+### Switch between two apps
 
 ```javascript
-// Focus Chrome browser
-await testdriver.focusApplication('Google Chrome');
+const orderNumber = await testdriver.extract('the order number');
 
-// Focus Edge browser
-await testdriver.focusApplication('Microsoft Edge');
-
-// Focus Notepad
 await testdriver.focusApplication('Notepad');
+await testdriver.type(orderNumber);
 
-// Focus File Explorer
-await testdriver.focusApplication('File Explorer');
-
-// Focus Visual Studio Code
-await testdriver.focusApplication('Visual Studio Code');
+await testdriver.focusApplication('Google Chrome');
+await testdriver.find('Confirm order button').click();
 ```
 
-### After Opening Applications
+### Launch an app and focus it on Windows
 
 ```javascript
-// Open Chrome and focus it
-await testdriver.exec('pwsh', `
-  Start-Process "C:/Program Files/Google/Chrome/Application/chrome.exe" -ArgumentList "https://example.com"
-`, 5000);
+await testdriver.exec({ language: 'pwsh', code: 'Start-Process notepad' });
+await testdriver.focusApplication('Notepad');
+await testdriver.type('Meeting notes');
+```
 
-await new Promise(r => setTimeout(r, 2000)); // Wait for launch
+### Return to the browser after a dialog
 
-// Focus the Chrome window
+```javascript
+await testdriver.find('Download report button').click();
 await testdriver.focusApplication('Google Chrome');
 ```
 
-## Best Practices
+## Complete example
 
-<Check>
-  **Focus before UI interactions**
-  
-  Always focus the target application before interacting with its UI:
-  
-  ```javascript
-  await testdriver.focusApplication('Google Chrome');
-  
-  const button = await testdriver.find('submit button');
-  await button.click();
-  ```
-</Check>
+```javascript tests/notepad.test.mjs
+import { describe, expect, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
 
-<Check>
-  **Wait after launching apps**
-  
-  Give applications time to open before focusing:
-  
-  ```javascript
-  await testdriver.exec('pwsh', 'Start-Process notepad', 5000);
-  await new Promise(r => setTimeout(r, 1000)); // Wait for launch
-  await testdriver.focusApplication('Notepad');
-  ```
-</Check>
+describe('Notepad', () => {
+  it('types into Notepad', async (context) => {
+    // Windows sandboxes are available on Enterprise plans
+    const testdriver = TestDriver(context, { os: 'windows' });
 
-<Check>
-  **Use exact application names**
-  
-  ```javascript
-  // ✅ Correct
-  await testdriver.focusApplication('Google Chrome');
-  
-  // ❌ May not work
-  await testdriver.focusApplication('Chrome');
-  await testdriver.focusApplication('chrome.exe');
-  ```
-</Check>
-
-<Warning>
-  **Application must be running**
-  
-  The application must already be running. `focusApplication()` won't launch applications, only bring existing windows to the foreground.
-</Warning>
-
-## Use Cases
-
-<AccordionGroup>
-  <Accordion title="Multi-Application Testing">
-    ```javascript
-    // Test workflow across multiple apps
-    await testdriver.focusApplication('Google Chrome');
-    const data = await testdriver.extract('the order number');
-    
+    await testdriver.exec({ language: 'pwsh', code: 'Start-Process notepad' });
     await testdriver.focusApplication('Notepad');
-    await testdriver.type(data);
-    await testdriver.pressKeys(['ctrl', 's']);
-    
-    await testdriver.focusApplication('Google Chrome');
-    const nextButton = await testdriver.find('next button');
-    await nextButton.click();
-    ```
-  </Accordion>
-  
-  <Accordion title="Browser Switching">
-    ```javascript
-    // Compare behavior in different browsers
-    await testdriver.focusApplication('Google Chrome');
-    await testdriver.assert('page loaded correctly in Chrome');
-    
-    await testdriver.focusApplication('Microsoft Edge');
-    await testdriver.assert('page loaded correctly in Edge');
-    ```
-  </Accordion>
-  
-  <Accordion title="Desktop Application Testing">
-    ```javascript
-    // Launch and focus desktop app
-    await testdriver.exec('pwsh', 'Start-Process notepad', 5000);
-    await new Promise(r => setTimeout(r, 1000));
-    
-    await testdriver.focusApplication('Notepad');
-    await testdriver.type('Test content');
-    ```
-  </Accordion>
-  
-  <Accordion title="Window Management">
-    ```javascript
-    // Show desktop first
-    await testdriver.pressKeys(['winleft', 'd']);
-    
-    // Click desktop icon
-    const icon = await testdriver.find('Chrome icon on desktop');
-    await icon.click();
-    
-    await new Promise(r => setTimeout(r, 2000));
-    
-    // Focus the opened window
-    await testdriver.focusApplication('Google Chrome');
-    ```
-  </Accordion>
-</AccordionGroup>
 
-## Common Application Names
+    await testdriver.type('Hello from TestDriver');
 
-### Browsers
-- `'Google Chrome'`
-- `'Microsoft Edge'`
-- `'Mozilla Firefox'`
-- `'Safari'` (macOS)
-
-### Office Applications
-- `'Microsoft Word'`
-- `'Microsoft Excel'`
-- `'Microsoft PowerPoint'`
-- `'Microsoft Outlook'`
-
-### Development Tools
-- `'Visual Studio Code'`
-- `'Visual Studio'`
-- `'IntelliJ IDEA'`
-- `'Sublime Text'`
-
-### System Applications
-- `'Notepad'`
-- `'File Explorer'`
-- `'Command Prompt'`
-- `'Windows PowerShell'`
-- `'Task Manager'`
-
-### Communication
-- `'Microsoft Teams'`
-- `'Slack'`
-- `'Discord'`
-- `'Zoom'`
-
-## Complete Example
-
-```javascript
-import { beforeAll, afterAll, describe, it } from 'vitest';
-import TestDriver from 'testdriverai';
-
-describe('Multi-Application Workflow', () => {
-  let testdriver;
-
-  beforeAll(async () => {
-    client = new TestDriver(process.env.TD_API_KEY);
-    await testdriver.auth();
-    await testdriver.connect();
-  });
-
-  afterAll(async () => {
-    await testdriver.disconnect();
-  });
-
-  it('should work across multiple applications', async () => {
-    // Start in browser
-    await testdriver.focusApplication('Google Chrome');
-    
-    // Get data from web page
-    const orderNumber = await testdriver.extract('the order number');
-    console.log('Order:', orderNumber);
-    
-    // Open Notepad
-    await testdriver.exec('pwsh', 'Start-Process notepad', 5000);
-    await new Promise(r => setTimeout(r, 1500));
-    
-    // Focus Notepad and save data
-    await testdriver.focusApplication('Notepad');
-    await testdriver.type(`Order Number: ${orderNumber}`);
-    await testdriver.type('\n');
-    await testdriver.type(`Date: ${new Date().toISOString()}`);
-    
-    // Save file
-    await testdriver.pressKeys(['ctrl', 's']);
-    await new Promise(r => setTimeout(r, 500));
-    
-    await testdriver.type('C:\\order-info.txt');
-    await testdriver.pressKeys(['enter']);
-    
-    // Return to browser
-    await testdriver.focusApplication('Google Chrome');
-    
-    const confirmButton = await testdriver.find('confirm order button');
-    await confirmButton.click();
-    
-    await testdriver.assert('order confirmed');
-  });
-
-  it('should switch between browser tabs', async () => {
-    await testdriver.focusApplication('Google Chrome');
-    
-    // Open new tab
-    await testdriver.pressKeys(['ctrl', 't']);
-    await new Promise(r => setTimeout(r, 500));
-    
-    // Navigate to URL
-    await testdriver.pressKeys(['ctrl', 'l']);
-    await testdriver.type('https://example.com');
-    await testdriver.pressKeys(['enter']);
-    
-    await new Promise(r => setTimeout(r, 2000));
-    
-    // Ensure Chrome is still focused
-    await testdriver.focusApplication('Google Chrome');
-    
-    await testdriver.assert('example.com page is loaded');
-  });
-
-  it('should handle dialog boxes', async () => {
-    await testdriver.focusApplication('Google Chrome');
-    
-    const deleteButton = await testdriver.find('delete account button');
-    await deleteButton.click();
-    
-    await new Promise(r => setTimeout(r, 500));
-    
-    // Dialog appears - make sure it's focused
-    await testdriver.focusApplication('Google Chrome');
-    
-    const confirmBtn = await testdriver.find('confirm deletion button');
-    await confirmBtn.click();
+    const result = await testdriver.assert('Notepad shows "Hello from TestDriver"');
+    expect(result).toBe(true);
   });
 });
 ```
 
-## Related Methods
+## Related
 
-- [`exec()`](/exec) - Launch applications with PowerShell
-- [`pressKeys()`](/press-keys) - Use Alt+Tab to switch windows
-- [`find()`](/find) - Locate elements in the focused window
+- [Launch apps](/provision): open an app and focus it in one step
+- [exec()](/exec): start an app with a shell command
+- [pressKeys()](/press-keys): switch windows with keyboard shortcuts

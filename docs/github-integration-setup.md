@@ -262,5 +262,4 @@ The GIF replays are automatically embedded so reviewers can see what happened wi
 ## Getting Help
 
 - 📚 [Full Documentation](https://docs.testdriver.ai)
-- 💬 [Discord Community](https://discord.gg/testdriver)
 - 🐛 [Report Issues](https://github.com/testdriverai/testdriverai/issues)

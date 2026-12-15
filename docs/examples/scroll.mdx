@@ -1,44 +1,36 @@
 ---
-title: "Scrolling Test Example"
-sidebarTitle: "Scrolling"
-description: "Example test demonstrating page scrolling with configurable direction and scroll amount."
+title: "Scroll a page"
+sidebarTitle: "Scroll"
+description: "Scroll a page down and assert that its heading has scrolled out of view."
 icon: "scroll"
 mode: "wide"
 ---
 
-## Demo Test Run
+This test opens a page, scrolls down, and asserts that the page heading is no longer visible.
 
-Watch this test execute in a real sandbox environment:
+## Watch it run
 
 {/* scroll.test.mjs output */}
 <iframe 
-  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6aac864a6cace1c93ae7bc32/replay" 
+  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6b1f371336b0c5fae7faef2c/replay" 
   width="100%" 
   height="390" 
   style={{ border: "1px solid #333", borderRadius: "8px" }}
   allow="fullscreen"
 />
 
-## Source Code
+## The test
 
-```javascript title="scroll.test.mjs" {29}
-/**
- * TestDriver SDK - Scroll Test (Vitest)
- * Converted from: testdriver/acceptance/scroll.yaml
- * 
- * UPDATED: Now using chrome preset for automatic setup
- */
-
+```javascript title="scroll.test.mjs"
 import { describe, expect, it } from "vitest";
 import { TestDriver } from "testdriverai/vitest/hooks";
 
 describe("Scroll Test", () => {
   it("should navigate and scroll down the page", async (context) => {
-    const testdriver = TestDriver(context, { ip: context.ip || process.env.TD_IP, headless: true });
+    const testdriver = TestDriver(context);
     await testdriver.provision.chrome({ url: 'https://www.webhamster.com/' });
 
-
-    // Wait for page to load and click heading
+    // Click the page so it has focus before scrolling
     const heading = await testdriver.find(
       "The Hamster Dance, large heading at top of page",
     );
@@ -54,20 +46,26 @@ describe("Scroll Test", () => {
 });
 ```
 
-## Running This Example
+## How it works
+
+- The test clicks the heading first so the page has focus and gets the scroll.
+- `scroll('down', { amount: 1000 })` scrolls down with the mouse wheel. The default amount is 300.
+- The assertion adds an exception ("It's ok if it's visible in the tab title"). This stops the AI from counting the tab title as the heading.
+
+## Run it
+
+The test is in the [TestDriver SDK repository](https://github.com/testdriverai/testdriverai/tree/main/examples). Clone it, install dependencies, and run the file:
 
 ```bash
-# Clone the TestDriver repository
 git clone https://github.com/testdriverai/testdriverai
-
-# Install dependencies
 cd testdriverai
 npm install
-
-# Run this specific example
 npx vitest run examples/scroll.test.mjs
 ```
 
-<Note>
-  Make sure you have `TD_API_KEY` set in your environment. Get one at [testdriver.ai](https://testdriver.ai).
-</Note>
+The test reads your API key from `TD_API_KEY`. Create a key at [console.testdriver.ai/team/api-keys](https://console.testdriver.ai/team/api-keys). Then set it in your environment or a `.env` file.
+
+## Related
+
+- [scroll()](/scroll)
+- [assert()](/assert)

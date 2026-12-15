@@ -1,111 +1,151 @@
 ---
-title: "Using Variables"
-description: "Use dynamic data and secure secrets in your tests"
+title: "Use variables and test data"
+sidebarTitle: "Using variables"
+description: "Drive tests with environment variables, shared fixtures, and generated data."
 icon: "square-root-variable"
 ---
 
-Make your tests larger with dynamic data and secure secrets. Select the correct method for your test needs.
+Keep the values your tests type and visit out of the test code. There are three common sources:
 
-## Environment Variables
+- **Environment variables** for settings that change between environments, such as the app URL.
+- **Fixtures** for a known set of test data you reuse across tests.
+- **Generated data** for values that must be unique on every run.
 
-Use environment variables for **configuration that changes between environments** (dev, staging, production). Also use them for **secrets that you must not commit to the code**. Use this method when you must run the same tests against different servers or with different credentials.
+To keep passwords and tokens out of logs as well, see [Use secrets](/secrets).
 
-```javascript
-import { test } from 'vitest';
-import { chrome } from 'testdriverai/presets';
+## Read environment variables
 
-test('multi-environment testing', async (context) => {
-  const env = process.env.TEST_ENV || 'staging';
-  const urls = {
-    dev: 'https://dev.myapp.com',
-    staging: 'https://staging.myapp.com',
-    production: 'https://myapp.com'
-  };
+Read settings from `process.env` so the same test runs against dev, staging, or production.
 
-  const { testdriver } = await chrome(context, { 
-    url: urls[env] 
-  });
+```javascript tests/home.test.mjs
+import { expect, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
 
-  await testdriver.assert('app is running');
+const appUrl = process.env.APP_URL ?? 'https://testdriver-sandbox.vercel.app';
+
+it('shows the login form', async (context) => {
+  const testdriver = TestDriver(context);
+  await testdriver.provision.chrome({ url: `${appUrl}/login` });
+
+  const result = await testdriver.assert('a login form is visible');
+  expect(result).toBe(true);
 });
 ```
+
+Set the variable when you run the tests:
 
 ```bash
-# Run against different environments
-TEST_ENV=dev vitest run
-TEST_ENV=staging vitest run
-TEST_ENV=production vitest run
+APP_URL=https://staging.example.com npx vitest run
 ```
 
-## Test Fixtures
+TestDriver loads a `.env` file in your project root automatically, so you can also keep local values there:
 
-Test fixtures work best when you have **structured, reusable test data** that needs to be shared across multiple tests. Use fixtures when testing different user roles, product catalogs, or any scenario where you want to parameterize tests with a known set of data.
+```bash .env
+APP_URL=https://staging.example.com
+```
 
-```javascript test/fixtures/users.js
-export const testUsers = [
-  { email: 'admin@test.com', role: 'admin' },
-  { email: 'user@test.com', role: 'user' },
-  { email: 'guest@test.com', role: 'guest' }
-];
+## Reuse test data with fixtures
 
-export const products = [
-  { name: 'Laptop', price: 999 },
-  { name: 'Mouse', price: 29 },
-  { name: 'Keyboard', price: 89 }
+Put shared test data in its own module and import it wherever you need it.
+
+```javascript tests/fixtures/usernames.js
+export const usernames = [
+  { label: 'a typical username', value: 'standard_user' },
+  { label: 'a username with a dot', value: 'jane.doe' },
+  { label: 'a 32-character username', value: 'user_with_a_32_character_name_01' },
 ];
 ```
 
-```javascript test/permissions.test.js
-import { test } from 'vitest';
-import { chrome } from 'testdriverai/presets';
-import { testUsers } from './fixtures/users.js';
+Use Vitest's `it.for()` to run the same test once per fixture. Unlike `it.each()`, `it.for()` passes the test `context` as the second argument, which `TestDriver(context)` needs.
 
-test.each(testUsers)('$role can access dashboard', async ({ email, role }, context) => {
-  const { testdriver } = await chrome(context, { url });
-  
-  await testdriver.find('email input').type(email);
-  await testdriver.find('password input').type('password123');
-  await testdriver.find('login button').click();
-  
-  if (role === 'admin') {
-    await testdriver.assert('admin panel is visible');
-  } else {
-    await testdriver.assert('user dashboard is visible');
-  }
+```javascript tests/login.test.mjs
+import { expect, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
+import { usernames } from './fixtures/usernames.js';
+
+it.for(usernames)('accepts $label', async (username, context) => {
+  const testdriver = TestDriver(context);
+  await testdriver.provision.chrome({ url: 'https://testdriver-sandbox.vercel.app/login' });
+
+  const usernameField = await testdriver.find('Username input field');
+  await usernameField.click();
+  await testdriver.type(username.value);
+
+  const result = await testdriver.assert(`the username field contains "${username.value}"`);
+  expect(result).toBe(true);
 });
 ```
 
-## Dynamic Data Generation
+Each fixture becomes its own test with its own sandbox.
 
-Dynamic data generation is perfect for **creating unique test data on each run**, avoiding conflicts with existing records, and **testing edge cases with realistic data**. Use libraries like Faker when you need fresh emails, names, or other data that won't collide with previous test runs.
+## Generate unique data
 
-```javascript
-import { test } from 'vitest';
-import { chrome } from 'testdriverai/presets';
-import { faker } from '@faker-js/faker';
-
-test('user registration with dynamic data', async (context) => {
-  const { testdriver } = await chrome(context, { url });
-
-  // Generate unique test data for each run
-  const userData = {
-    firstName: faker.person.firstName(),
-    lastName: faker.person.lastName(),
-    email: faker.internet.email(),
-    password: faker.internet.password({ length: 12 })
-  };
-
-  await testdriver.find('first name input').type(userData.firstName);
-  await testdriver.find('last name input').type(userData.lastName);
-  await testdriver.find('email input').type(userData.email);
-  await testdriver.find('password input').type(userData.password);
-  await testdriver.find('register button').click();
-
-  await testdriver.assert('registration successful');
-  console.log('Registered user:', userData.email);
-});
-```
+When a test creates records, such as new accounts, generate fresh values on every run so they don't collide with earlier runs. [Faker](https://fakerjs.dev) is a common choice:
 
 ```bash
 npm install --save-dev @faker-js/faker
 ```
+
+```javascript tests/signup.test.mjs
+import { faker } from '@faker-js/faker';
+import { expect, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
+
+it('creates an account', async (context) => {
+  const testdriver = TestDriver(context);
+  await testdriver.provision.chrome({ url: `${process.env.APP_URL}/signup` });
+
+  const email = faker.internet.email();
+
+  const emailField = await testdriver.find('Email input field');
+  await emailField.click();
+  await testdriver.type(email);
+
+  const passwordField = await testdriver.find('Password input field');
+  await passwordField.click();
+  await testdriver.type(faker.internet.password({ length: 12 }), { secret: true });
+
+  const createAccountButton = await testdriver.find('Create account button below the form');
+  await createAccountButton.click();
+
+  const result = await testdriver.assert('a welcome message is visible');
+  expect(result).toBe(true);
+});
+```
+
+## Keep values out of descriptions
+
+Pass changing values to [`type()`](/type), not to [`find()`](/find).
+
+The [cache](/caching) matches `find()` descriptions exactly. A description that contains a generated value misses the cache on every run:
+
+```javascript
+// Misses the cache whenever the email changes
+const emailField = await testdriver.find(`input next to ${email}`);
+```
+
+Describe the element itself, and type the value after you click it:
+
+```javascript
+// Same description every run, so it can be cached
+const emailField = await testdriver.find('Email input field');
+await emailField.click();
+await testdriver.type(email);
+```
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Use secrets" icon="key" href="/secrets">
+    Keep passwords and tokens out of code and logs.
+  </Card>
+  <Card title="Reuse code" icon="recycle" href="/reusable-code">
+    Share helpers like a login step across tests.
+  </Card>
+  <Card title="Run in CI/CD" icon="code-branch" href="/ci-cd">
+    Pass environment variables to tests in your pipeline.
+  </Card>
+  <Card title="Caching" icon="brain" href="/caching">
+    Write descriptions that reuse cached locations.
+  </Card>
+</CardGroup>

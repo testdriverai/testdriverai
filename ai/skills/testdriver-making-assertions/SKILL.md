@@ -1,108 +1,150 @@
 ---
 name: testdriver:making-assertions
-description: Locate elements and verify app state with AI-powered assertions
+description: Check that your app reached the right state, in plain language or with expect().
 ---
 <!-- Generated from making-assertions.mdx. DO NOT EDIT. -->
 
-After a test runs, make sure that the app did the correct thing. Validation has two parts: to find the elements that you want to check, and to make assertions about the state of your app. TestDriver uses the AI as a judge. It returns a boolean and the reason. This shows if your app is in the correct state.
+An assertion checks that your app did the right thing after a step. TestDriver gives you two ways to check:
 
-## Locating Elements
-
-### Locating Single Elements
-
-Use natural language to describe elements. A description must be specific enough to find the element. But it must not be so specific that it breaks with small UI changes. For example:
+- [`assert()`](/assert) asks the AI whether a statement about the screen is true, and fails the test if it isn't.
+- [`extract()`](/extract) reads a value off the screen, so you can compare it yourself with `expect()`.
 
 ```javascript
-await testdriver.find('email input field');
-await testdriver.find('first product card in the grid');
-await testdriver.find('dropdown menu labeled "Country"');
+await testdriver.find('Add to cart button').click();
+await testdriver.assert('the cart icon shows 1 item');
 ```
 
-<Info>TestDriver caches the found elements for better performance on later calls. Read more about [element caching here](/caching).</Info>
+## Check the screen with assert()
 
-### Debugging Found Elements
+Pass `assert()` a statement that should be true. The AI looks at the current screen and decides.
 
-After TestDriver finds an element, you can look at its properties for debug:
+```javascript tests/login.test.mjs
+import { describe, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
+
+describe('Login', () => {
+  it('signs in with valid credentials', async (context) => {
+    const testdriver = TestDriver(context);
+    await testdriver.provision.chrome({ url: 'https://testdriver-sandbox.vercel.app/login' });
+
+    // The sandbox login page shows its test password on screen
+    const password = await testdriver.extract('the password shown on the login page');
+
+    await testdriver.find('Username input field').click();
+    await testdriver.type('standard_user');
+    await testdriver.find('Password input field').click();
+    await testdriver.type(password, { secret: true });
+    await testdriver.find('Sign in button below the password field').click();
+
+    await testdriver.assert('the product list is shown');
+  });
+});
+```
+
+When the statement is true, `assert()` resolves to `true`. When it's false, `assert()` throws and the test fails at that line. The error message starts with `AI Assertion failed:` and includes the AI's explanation.
+
+## Write statements the AI can judge
+
+The AI judges only what's visible on screen right now. Write statements a person could confirm by looking.
+
+- **Name the thing and its state.** `'the Submit button is disabled'`, not `'the form is invalid'`.
+- **Quote exact text** when the wording matters: `'the banner says "Order placed"'`.
+- **Check one thing per assertion.** Two short assertions tell you exactly which part failed.
+- **Assert outcomes, not steps.** Check what the user should see after an action, such as a confirmation message.
 
 ```javascript
-const button = await testdriver.find('submit button');
-console.log(button);
+// Visibility
+await testdriver.assert('the login form is visible');
+await testdriver.assert('the loading spinner is not visible');
+
+// Exact text
+await testdriver.assert('the error message says "Invalid email address"');
+
+// State of a control
+await testdriver.assert('the "Remember me" checkbox is checked');
+await testdriver.assert('the Country dropdown shows "United States"');
 ```
 
-This outputs all element properties:
+## Compare exact values with extract()
+
+Use `extract()` when you need the value itself, for example a number to compare or reuse. It returns a string, so convert it before comparing numbers:
 
 ```javascript
-{
-  description: 'submit button',
-  found: true,
-  x: 150,
-  y: 300,
-  coordinates: { x: 150, y: 300, centerX: 200, centerY: 320 },
-  threshold: 0.8,
-  confidence: 0.95,
-  similarity: 0.92,
-  selector: 'button[type="submit"]',
-  cache: {
-    hit: true,
-    strategy: 'pixel-diff',
-    createdAt: '2025-01-15T10:30:00Z',
-    diffPercent: 0.02,
-    imageUrl: 'https://...'
-  }
-}
+import { expect } from 'vitest';
+
+const itemCount = await testdriver.extract('the number of items shown on the cart icon');
+expect(Number(itemCount)).toBe(1);
 ```
 
-### Working with Multiple Elements
-
-Find and interact with multiple elements:
+Prefer `assert()` for yes-or-no checks. Reach for `extract()` when the test needs a value it can't know in advance, such as an order number:
 
 ```javascript
-// Find all matching elements
-const products = await testdriver.findAll('product card');
-console.log(`Found ${products.length} products`);
-
-// Interact with each
-for (const product of products) {
-  const title = await product.find('title text');
-  console.log('Product:', title.text);
-
-  await product.find('add to cart button').click();
-}
-
-// Or find specific element
-const firstProduct = products[0];
-await firstProduct.click();
+const orderNumber = await testdriver.extract('the order confirmation number');
+expect(orderNumber).toMatch(/^A-\d+$/);
 ```
 
-## Making Assertions
+## Check state before and after an action
 
-Use AI-powered assertions to verify application state. TestDriver acts as a judge: it evaluates your natural-language statement against the current state of the app and returns a boolean plus reasoning explaining the verdict.
+An assertion after an action only proves the end state. Assert the starting state too, so the test catches an action that did nothing:
 
 ```javascript
-// Verify visibility
-await testdriver.assert('login page is displayed');
-await testdriver.assert('submit button is visible');
-await testdriver.assert('loading spinner is not visible');
+await testdriver.assert('the cart is empty');
 
-// Verify content
-await testdriver.assert('page title is "Welcome"');
-await testdriver.assert('success message says "Account created"');
-await testdriver.assert('error message contains "Invalid email"');
+await testdriver.find('Add to cart button under the TestDriver Hat').click();
 
-// Verify state
-await testdriver.assert('checkbox is checked');
-await testdriver.assert('dropdown shows "United States"');
-await testdriver.assert('button is disabled');
-
-// Verify visual appearance
-await testdriver.assert('submit button is blue');
-await testdriver.assert('form has red border');
+await testdriver.assert('the cart icon shows 1 item');
 ```
 
-<Info>Assertions are not cached and always re-evaluated to ensure accuracy.</Info>
+To check that a value changed, extract it on both sides of the action:
 
-## Next
+```javascript
+const before = await testdriver.extract('the cart total');
 
-<Card title="Adapt" icon="arrows-rotate" href="/performing-actions">
-  Drive your app forward by performing actions on the elements you've located and validated.
-</Card>
+await testdriver.find('Add to cart button under the TestDriver Hat').click();
+
+const after = await testdriver.extract('the cart total');
+expect(after).not.toBe(before);
+```
+
+## Wait before you assert
+
+`assert()` checks the screen once, at the moment you call it. If the result takes time to appear, wait for it with [`find()`](/find) first:
+
+```javascript
+await testdriver.find('Place order button').click();
+
+// Keep looking for up to 30 seconds while the confirmation page loads
+await testdriver.find('Order confirmation heading', { timeout: 30000 });
+await testdriver.assert('the confirmation shows an order number');
+```
+
+See [Perform actions](/performing-actions#wait-for-a-changing-ui) for other ways to wait.
+
+## How assertions are cached
+
+`assert()` results are [cached](/caching) like `find()` results. When the screen matches a passing earlier run, TestDriver reuses that result instead of asking the AI.
+
+`extract()` is never cached. It reads the screen every time.
+
+To always ask the AI for one assertion, pass `threshold: -1`:
+
+```javascript
+await testdriver.assert('the clock shows the current time', { threshold: -1 });
+```
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="assert()" icon="check-circle" href="/assert">
+    Every option, return value, and error.
+  </Card>
+  <Card title="extract()" icon="wand-magic-sparkles" href="/extract">
+    Read values off the screen as strings.
+  </Card>
+  <Card title="Perform actions" icon="arrow-pointer" href="/performing-actions">
+    Click, type, and wait for a changing UI.
+  </Card>
+  <Card title="Debug with screenshots" icon="bug" href="/debugging-with-screenshots">
+    See what the screen showed when an assertion failed.
+  </Card>
+</CardGroup>

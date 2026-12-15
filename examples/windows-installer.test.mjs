@@ -13,11 +13,11 @@ import { describe, it } from "vitest";
 import { TestDriver } from "../lib/vitest/hooks.mjs";
 import { getDefaults } from "./config.mjs";
 
-const isLinux = (process.env.TD_OS || "linux") === "linux";
+const isWindows = (process.env.TD_OS || "linux") === "windows";
 
 describe("Windows App Installation", () => {
     
-  it.skipIf(isLinux)("should download, install, and launch GitButler on Windows", async (context) => {
+  it.skipIf(!isWindows)("should download, install, and launch GitButler on Windows", async (context) => {
     // Alternative approach using provision.installer helper
     const testdriver = TestDriver(context, { 
       ...getDefaults(context),

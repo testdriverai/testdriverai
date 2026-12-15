@@ -1,179 +1,103 @@
 ---
-title: "Waiting for Elements"
-sidebarTitle: "Waiting for Elements"
-description: "Prefer find() with a timeout over fixed wait() delays when waiting for elements to appear."
+title: "Wait for elements"
+sidebarTitle: "Waiting for elements"
+description: "Wait for elements with find() and a timeout instead of fixed wait() delays."
 icon: "hourglass-half"
 ---
 
-**When waiting for elements to appear, prefer `find()` with a `timeout` option over `wait()`.**
-
-## When to Use `wait()` vs `find()` with Timeout
-
-`wait()` is useful for **simple pauses** — after actions, for animations, or for state changes to settle:
+To wait for something to appear, give [`find()`](/find) a `timeout`. Don't pause with [`wait()`](/wait) and hope it's there.
 
 ```javascript
-await testdriver.find('submit button').click();
-await testdriver.wait(2000); // Wait for animation to complete
+const confirmation = await testdriver.find('Order confirmation heading', { timeout: 30000 });
 ```
 
-However, **don't use `wait()` to wait for elements to appear**. For that, use `find()` with a `timeout`:
+- `find()` returns as soon as the element appears, so fast runs stay fast.
+- It keeps checking until the timeout, so slow runs still pass.
+- A fixed `wait()` always takes its full duration, and may still be too short.
 
-```javascript
-// ✅ GOOD: Polls until the element appears (up to 30s)
-const element = await testdriver.find('success message', { timeout: 30000 });
+## How find() waits
 
-// ❌ BAD: Arbitrary wait then hope the element is there
-await testdriver.wait(5000);
-const element = await testdriver.find('success message');
-```
+`find()` waits by default. It checks the screen, and if the element isn't there, it tries again:
 
-## Why Prefer `find()` with Timeout for Element Waiting?
+- It waits 5 seconds between checks.
+- It stops after `timeout` milliseconds. The default is `10000` (10 seconds).
+- `timeout: 0` checks once and returns right away.
 
-Using arbitrary waits for element detection has problems:
+If the element never appears, `find()` doesn't throw. It returns an element whose `found()` is `false`. Calling `click()` or another action on that element throws `ElementNotFoundError`.
 
-1. **Brittle**: Fixed timeouts may be too short (causing flaky tests) or too long (wasting time)
-2. **Slow**: You always wait the full duration, even if the element appears sooner
-3. **Unreliable**: Network conditions, system load, and other factors affect timing
-4. **Hard to debug**: When tests fail, you don't know if it was a timing issue or actual failure
+## Wait for a slow page
 
-## The Right Way: Element Polling with `find()`
+Raise the `timeout` for steps that take longer than 10 seconds, such as a page load or a file upload:
 
-TestDriver's `find()` method is designed for element detection. Use it in a polling loop to wait for elements:
+```javascript tests/checkout.test.mjs
+import { expect, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
 
-### Basic Polling Pattern
+it('places an order', async (context) => {
+  const testdriver = TestDriver(context);
+  await testdriver.provision.chrome({ url: 'https://testdriver-sandbox.vercel.app/login' });
 
-```javascript
-// ❌ WRONG: Using wait()
-await testdriver.wait(2000);
-const button = await testdriver.find("Submit button");
+  // ...sign in and fill the cart
 
-// ✅ CORRECT: Polling with find()
-let button;
-for (let i = 0; i < 10; i++) {
-  try {
-    button = await testdriver.find("Submit button");
-    if (button.found()) break;
-  } catch (e) {
-    if (i === 9) throw e; // Re-throw on last attempt
-  }
-  await new Promise(resolve => setTimeout(resolve, 1000));
-}
-```
+  const placeOrderButton = await testdriver.find('Place order button');
+  await placeOrderButton.click();
 
-### Helper Function for Polling
-
-Create a reusable helper function:
-
-```javascript
-async function waitForElement(testdriver, description, maxAttempts = 10, delayMs = 1000) {
-  for (let i = 0; i < maxAttempts; i++) {
-    try {
-      const element = await testdriver.find(description);
-      if (element.found()) {
-        return element;
-      }
-    } catch (e) {
-      if (i === maxAttempts - 1) throw e;
-    }
-    await new Promise(resolve => setTimeout(resolve, delayMs));
-  }
-  throw new Error(`Element not found after ${maxAttempts} attempts: ${description}`);
-}
-
-// Usage
-const emailField = await waitForElement(testdriver, "Email input field");
-await emailField.click();
-```
-
-## When to Use Polling
-
-Use element polling in these scenarios:
-
-- **After navigation**: Waiting for a new page to load
-- **After user action**: Waiting for UI updates (form submission, modal opening, etc.)
-- **Dynamic content**: Waiting for AJAX-loaded elements
-- **State transitions**: Waiting for loading spinners to disappear or success messages to appear
-
-## Example: Complete Login Flow
-
-```javascript
-import { chrome } from "testdriverai/presets";
-
-// Helper function
-async function waitForElement(testdriver, description, maxAttempts = 10, delayMs = 1000) {
-  for (let i = 0; i < maxAttempts; i++) {
-    try {
-      const element = await testdriver.find(description);
-      if (element.found()) return element;
-    } catch (e) {
-      if (i === maxAttempts - 1) throw e;
-    }
-    await new Promise(resolve => setTimeout(resolve, delayMs));
-  }
-  throw new Error(`Element not found after ${maxAttempts} attempts: ${description}`);
-}
-
-it("should log in successfully", async (context) => {
-  const { testdriver } = await chrome(context, {
-    url: 'https://example.com/login',
-  });
-
-  // Wait for login page to load
-  const emailField = await waitForElement(testdriver, "Email input field");
-  await emailField.click();
-  await testdriver.type("user@example.com");
-
-  const passwordField = await testdriver.find("Password input field");
-  await passwordField.click();
-  await testdriver.type("password123");
-
-  const loginButton = await testdriver.find("Login button");
-  await loginButton.click();
-
-  // Wait for dashboard to load after login
-  await waitForElement(testdriver, "Dashboard welcome message");
-  
-  // Verify login successful
-  const isLoggedIn = await testdriver.assert("user is logged in to dashboard");
-  expect(isLoggedIn).toBeTruthy();
+  // Payment can take a while, so wait up to 30 seconds
+  const confirmation = await testdriver.find('Order confirmation heading', { timeout: 30000 });
+  expect(confirmation.found()).toBe(true);
 });
 ```
 
-## Advanced: Conditional Polling
+## Handle an element that may not appear
 
-For elements that may or may not appear (like dialogs or notifications):
+For optional elements, like a cookie banner, use a short `timeout` and check `found()`:
 
 ```javascript
-// Try to find and dismiss optional dialog
-try {
-  const dialog = await waitForElement(testdriver, "Cookie consent dialog", 3, 500);
-  const acceptButton = await testdriver.find("Accept button");
+const cookieBanner = await testdriver.find('Cookie consent banner', { timeout: 5000 });
+
+if (cookieBanner.found()) {
+  const acceptButton = await testdriver.find('Accept button in the cookie banner');
   await acceptButton.click();
-  console.log("Dismissed cookie dialog");
-} catch {
-  console.log("No cookie dialog found, continuing...");
 }
 ```
 
-## Configuration
+## Wait for an element to disappear
 
-Adjust polling parameters based on your needs:
+`find()` waits for elements to appear, not to go away. To wait for a spinner to disappear, check once per loop with `timeout: 0`:
 
 ```javascript
-// Quick polling for fast UI updates (check every 300ms, up to 3 seconds)
-await waitForElement(testdriver, "Success message", 10, 300);
+const deadline = Date.now() + 30000;
 
-// Patient polling for slow operations (check every 2s, up to 20 seconds)
-await waitForElement(testdriver, "Processing complete indicator", 10, 2000);
+while (Date.now() < deadline) {
+  const spinner = await testdriver.find('Loading spinner', { timeout: 0 });
+  if (!spinner.found()) break;
+  await testdriver.wait(2000);
+}
 ```
 
-## Summary
+## When to use wait()
 
-| Pattern | Use Case |
-|---------|----------|
-| **Polling with `find()`** | ✅ Waiting for UI elements to appear or disappear |
-| **`wait()`** | ✅ Simple delays (animations, state changes) — ❌ Don't use for element waiting |
-| **Helper function** | ✅ Recommended for cleaner, reusable code |
-| **Conditional polling** | ✅ For optional elements (dialogs, notifications) |
+`wait(ms)` pauses for a fixed time. It defaults to 3000 ms. Use it only when there's nothing on screen to wait for, such as letting an animation finish:
 
-Remember: **If you're waiting for something to appear on screen, use `find()` with a `timeout` option, not `wait()`. Use `wait()` for simple pauses between actions.**
+```javascript
+await testdriver.wait(1000);
+```
+
+`waitForText()` and `waitForImage()` are deprecated. Use `find()` with a `timeout` instead.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="find()" icon="magnifying-glass" href="/find">
+    Every find() option, including timeout.
+  </Card>
+  <Card title="Locate elements" icon="crosshairs" href="/locating-elements">
+    Write descriptions that find the right element.
+  </Card>
+  <Card title="Debug a failing test" icon="bug" href="/debugging-with-screenshots">
+    Find out why an element wasn't found.
+  </Card>
+  <Card title="Redraw detection" icon="arrows-rotate" href="/redraw">
+    Wait for the screen to settle after each action.
+  </Card>
+</CardGroup>

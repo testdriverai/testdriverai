@@ -93,6 +93,24 @@ const extractRedrawOptions = (options = {}) => {
 };
 
 // Factory function that creates commands with the provided emitter
+// Cross-platform modifier names: Command and Option on a Mac, Ctrl and Alt
+// everywhere else. Resolved here, where the sandbox OS is known; the runner
+// resolves them too, for callers that send keys to it directly.
+const CROSS_PLATFORM_KEYS = {
+  cmdorctrl: { mac: "command", other: "ctrl" },
+  commandorcontrol: { mac: "command", other: "ctrl" },
+  altoroption: { mac: "option", other: "alt" },
+  altoropt: { mac: "option", other: "alt" },
+};
+const resolveKeys = (keys, sandboxOs) => {
+  const isMac = sandboxOs === "mac" || sandboxOs === "darwin";
+  const resolve = (key) => {
+    const entry = typeof key === "string" && CROSS_PLATFORM_KEYS[key.toLowerCase()];
+    return entry ? (isMac ? entry.mac : entry.other) : key;
+  };
+  return Array.isArray(keys) ? keys.map(resolve) : resolve(keys);
+};
+
 const createCommands = (
   emitter,
   system,
@@ -1033,8 +1051,9 @@ const createCommands = (
       // Log nested action details
       const pressKeysActionLogStart = Date.now();
 
-      // finally, press the keys
-      await sandbox.send({ type: "press", keys });
+      // finally, press the keys ('cmdorctrl' and 'altoroption' become the
+      // sandbox OS's own modifier)
+      await sandbox.send({ type: "press", keys: resolveKeys(keys, sandbox.os) });
       
       // Update the action log with duration
       const pressKeysActionEndTime = Date.now();
@@ -1713,4 +1732,4 @@ const createCommands = (
 };
 
 // Export the factory function
-module.exports = { createCommands };
+module.exports = { createCommands, resolveKeys };

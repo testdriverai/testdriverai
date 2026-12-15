@@ -1,36 +1,35 @@
 ---
-title: "Typing Test Example"
-sidebarTitle: "Typing"
-description: "Example test demonstrating how to type text into input fields and verify the content."
+title: "Type into a form"
+sidebarTitle: "Type"
+description: "Type into a login form and assert on the validation message for a missing password."
 icon: "keyboard"
 mode: "wide"
 ---
 
-## Demo Test Run
+This file has two login form tests. One types a username and checks the field. The other submits without a password and checks the browser's validation message.
 
-Watch this test execute in a real sandbox environment:
+## Watch it run
 
 {/* type.test.mjs output */}
 <iframe 
-  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6aac86386cace1c93ae7bc2c/replay" 
+  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6b1f371036b0c5fae7faef29/replay" 
   width="100%" 
   height="390" 
   style={{ border: "1px solid #333", borderRadius: "8px" }}
   allow="fullscreen"
 />
 
-## Source Code
+## The test
 
-```javascript title="type.test.mjs" {13}
+```javascript title="type.test.mjs"
 import { describe, expect, it } from "vitest";
 import { TestDriver } from "testdriverai/vitest/hooks";
 
 describe("Type Test", () => {
   it("should enter standard_user in username field", async (context) => {
-    const testdriver = TestDriver(context, { ip: context.ip || process.env.TD_IP, headless: true });
+    const testdriver = TestDriver(context);
     await testdriver.provision.chrome({ url: 'http://testdriver-sandbox.vercel.app/login' });
 
-    //
     const usernameField = await testdriver.find(
       "Username, input field for username",
     );
@@ -44,7 +43,7 @@ describe("Type Test", () => {
   });
 
   it("should show validation message when clicking Sign In without password", async (context) => {
-    const testdriver = TestDriver(context, { ip: context.ip || process.env.TD_IP, headless: true });
+    const testdriver = TestDriver(context);
     await testdriver.provision.chrome({ url: 'http://testdriver-sandbox.vercel.app/login' });
 
     // First fill in username
@@ -54,7 +53,6 @@ describe("Type Test", () => {
     await usernameField.click();
     await testdriver.type("standard_user");
 
-    //
     const signInButton = await testdriver.find(
       "Sign in, black button below the password field",
     );
@@ -69,20 +67,27 @@ describe("Type Test", () => {
 });
 ```
 
-## Running This Example
+## How it works
+
+- `type()` types into the focused element, so each test clicks the username field first.
+- `assert()` can check a field's contents (`the username field contains "standard_user"`) as well as on-screen messages.
+- The second test calls `focusApplication('Google Chrome')` before asserting. This keeps Chrome in front when the validation tooltip appears.
+
+## Run it
+
+The test is in the [TestDriver SDK repository](https://github.com/testdriverai/testdriverai/tree/main/examples). Clone it, install dependencies, and run the file:
 
 ```bash
-# Clone the TestDriver repository
 git clone https://github.com/testdriverai/testdriverai
-
-# Install dependencies
 cd testdriverai
 npm install
-
-# Run this specific example
 npx vitest run examples/type.test.mjs
 ```
 
-<Note>
-  Make sure you have `TD_API_KEY` set in your environment. Get one at [testdriver.ai](https://testdriver.ai).
-</Note>
+The test reads your API key from `TD_API_KEY`. Create a key at [console.testdriver.ai/team/api-keys](https://console.testdriver.ai/team/api-keys). Then set it in your environment or a `.env` file.
+
+## Related
+
+- [type()](/type)
+- [click()](/click)
+- [assert()](/assert)

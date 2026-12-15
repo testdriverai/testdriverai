@@ -1,32 +1,31 @@
 ---
-title: "Linux App Installation Test Example"
-sidebarTitle: "Linux Installer"
-description: "Example test demonstrating how to download and install .deb packages and shell scripts on Linux."
+title: "Install a Linux package"
+sidebarTitle: "Linux installer"
+description: "Use provision.installer() to install command-line and desktop apps, and download a script, on Linux."
 icon: "download"
 mode: "wide"
 ---
 
-## Demo Test Run
+This file has three `provision.installer()` tests in a Linux sandbox:
 
-Watch this test execute in a real sandbox environment:
+- One installs a command-line tool from a `.deb` and runs it.
+- One installs a desktop app from a `.deb` and checks that its window opens.
+- One downloads a shell script without running it and checks that it exists.
+
+## Watch it run
 
 {/* installer.test.mjs output */}
 <iframe 
-  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6aac8635e8ed0de08e9344b5/replay" 
+  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6b1f370e36b0c5fae7faef24/replay" 
   width="100%" 
   height="390" 
   style={{ border: "1px solid #333", borderRadius: "8px" }}
   allow="fullscreen"
 />
 
-## Source Code
+## The test
 
-```javascript title="installer.test.mjs" {16-18}
-/**
- * TestDriver SDK - Installer Test (Vitest)
- * Tests the provision.installer() method for downloading and installing apps
- */
-
+```javascript title="installer.test.mjs"
 import { describe, expect, it } from "vitest";
 import { TestDriver } from "testdriverai/vitest/hooks";
 
@@ -36,7 +35,7 @@ describe("Provision Installer", () => {
   it.skipIf(!isLinux)(
     "should download and install a .deb package on Linux",
     async (context) => {
-      const testdriver = TestDriver(context, { ip: context.ip || process.env.TD_IP});
+      const testdriver = TestDriver(context);
       
       // Install bat (a cat clone with syntax highlighting) using provision.installer
       const filePath = await testdriver.provision.installer({
@@ -52,14 +51,40 @@ describe("Provision Installer", () => {
   );
 
   it.skipIf(!isLinux)(
+    "should install a .deb with missing dependencies and launch its window",
+    async (context) => {
+      const testdriver = TestDriver(context);
+
+      // Yaak is a Tauri app. Its .deb depends on WebKitGTK and libsoup,
+      // which aren't preinstalled, so dpkg alone leaves it unconfigured.
+      await testdriver.provision.installer({
+        url: 'https://github.com/mountain-loop/yaak/releases/download/v2026.9.0/yaak_2026.9.0_amd64.deb',
+        appName: 'Yaak',
+      });
+
+      // The package and its dependencies are fully installed
+      const status = await testdriver.exec(
+        'sh',
+        "dpkg-query -W -f='${Status}' yaak",
+        10000,
+      );
+      expect(status).toBe('install ok installed');
+
+      // launch: true (the default) started the app, so its window is on screen
+      const result = await testdriver.assert('The Yaak app window is open');
+      expect(result).toBeTruthy();
+    },
+  );
+
+  it.skipIf(!isLinux)(
     "should download a shell script and verify it exists",
     async (context) => {
-      const testdriver = TestDriver(context, { ip: context.ip || process.env.TD_IP});
+      const testdriver = TestDriver(context);
       
       // Download a shell script (nvm installer)
       const filePath = await testdriver.provision.installer({
         url: 'https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh',
-        launch: false, // Don't auto-run the script
+        launch: false, // Download the script without running it
       });
 
       // Verify the file was downloaded
@@ -73,20 +98,31 @@ describe("Provision Installer", () => {
 });
 ```
 
-## Running This Example
+## How it works
+
+- `provision.installer({ url })` downloads the file, installs it by extension, and returns its path.
+- On Linux, a `.deb` is installed with `dpkg`, and missing dependencies are installed with `apt-get`. The step fails if the package still isn't fully installed.
+- With `launch: true` (the default), a `.deb` app is started from its `.desktop` entry, then `appName` is focused. That's how the Yaak window opens.
+- A `.sh` script is made executable and run.
+- `launch: false` makes a `.sh` script executable without running it. It also skips focusing the app when you pass `appName`.
+- With `launch: false`, packages such as `.deb` files are still installed.
+- `exec('sh', command, timeout)` runs a shell command and returns its output. The test uses it to check that `bat` is installed.
+- `it.skipIf(!isLinux)` skips every test when `TD_OS` is set to `windows`.
+
+## Run it
+
+The test is in the [TestDriver SDK repository](https://github.com/testdriverai/testdriverai/tree/main/examples). Clone it, install dependencies, and run the file:
 
 ```bash
-# Clone the TestDriver repository
 git clone https://github.com/testdriverai/testdriverai
-
-# Install dependencies
 cd testdriverai
 npm install
-
-# Run this specific example
 npx vitest run examples/installer.test.mjs
 ```
 
-<Note>
-  Make sure you have `TD_API_KEY` set in your environment. Get one at [testdriver.ai](https://testdriver.ai).
-</Note>
+The test reads your API key from `TD_API_KEY`. Create a key at [console.testdriver.ai/team/api-keys](https://console.testdriver.ai/team/api-keys). Then set it in your environment or a `.env` file.
+
+## Related
+
+- [Launch apps](/provision)
+- [exec()](/exec)

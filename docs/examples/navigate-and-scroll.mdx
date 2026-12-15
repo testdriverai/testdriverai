@@ -1,0 +1,82 @@
+---
+title: "Navigate with the address bar and scroll"
+sidebarTitle: "Address bar and scroll"
+description: "Navigate by typing in Chrome's address bar, then scroll and assert on the result."
+icon: "scroll"
+mode: "wide"
+---
+
+This test types a URL into Chrome's address bar, scrolls down, and asserts that the heading is out of view.
+
+## Watch it run
+
+{/* navigate-and-scroll.test.mjs output */}
+<iframe 
+  src="https://console-test.testdriver.ai/replay/6b1f37ed0272171d45271554?share=2JNBu5nyG9Hlaj9hW9eMWw&embed=true" 
+  width="100%" 
+  height="390" 
+  style={{ border: "1px solid #333", borderRadius: "8px" }}
+  allow="fullscreen"
+/>
+
+## The test
+
+```javascript title="navigate-and-scroll.test.mjs"
+import { describe, expect, it } from "vitest";
+import { TestDriver } from "testdriverai/vitest/hooks";
+
+describe("Scroll Keyboard Test", () => {
+  it("should navigate to webhamster.com and scroll with keyboard", async (context) => {
+    const testdriver = TestDriver(context);
+    await testdriver.provision.chrome({ url: 'http://testdriver-sandbox.vercel.app/login' });
+
+    // Navigate to https://www.webhamster.com/ through the address bar
+    await testdriver.focusApplication("Google Chrome");
+    const urlBar = await testdriver.find(
+      "the URL in the omnibox", {zoom: true}
+    );
+    await urlBar.click();
+    await testdriver.pressKeys(["ctrl", "a"]);
+    await testdriver.type("https://www.webhamster.com/");
+    await testdriver.pressKeys(["enter"]);
+
+    // Click the page so it has focus, then scroll down
+    const heading = await testdriver.find(
+      "The Hamster Dance, large heading at top of page",
+    );
+    await heading.click();
+    await testdriver.scroll("down", { amount: 1000 });
+
+    // Assert the page is scrolled down
+    const result = await testdriver.assert("The text 'The Hamster Dance' is not visible on the webpage content. It's ok if it's visible in the tab title.");
+
+    expect(result).toBeTruthy();
+  });
+});
+```
+
+## How it works
+
+- `find()` with `zoom: true` locates the element in two passes for extra precision. This helps with small targets like the address bar.
+- `pressKeys(['ctrl', 'a'])` selects the current URL so `type()` replaces it.
+- The test clicks the page before scrolling so the page, not the address bar, gets the scroll.
+- `scroll('down', { amount: 1000 })` scrolls down with the mouse wheel.
+
+## Run it
+
+The test is in the [TestDriver SDK repository](https://github.com/testdriverai/testdriverai/tree/main/examples). Clone it, install dependencies, and run the file:
+
+```bash
+git clone https://github.com/testdriverai/testdriverai
+cd testdriverai
+npm install
+npx vitest run examples/navigate-and-scroll.test.mjs
+```
+
+The test reads your API key from `TD_API_KEY`. Create a key at [console.testdriver.ai/team/api-keys](https://console.testdriver.ai/team/api-keys). Then set it in your environment or a `.env` file.
+
+## Related
+
+- [scroll()](/scroll)
+- [find()](/find)
+- [focusApplication()](/focus-application)

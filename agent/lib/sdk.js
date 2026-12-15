@@ -28,7 +28,21 @@ const DEFAULT_RETRY_CONFIG = {
   ],
   // HTTP status codes that should trigger a retry
   retryableStatusCodes: [429, 500, 502, 503, 504],
+  // A plain 500 is usually a deterministic server-side failure. Retrying it
+  // ten times with backoff turned one bad call into a ~4 minute hang before
+  // the user saw anything, so give 500s only a couple of quick retries.
+  // 502/503/504 (gateway / deploy blips) keep the full budget above.
+  maxServerErrorRetries: 2,
 };
+
+/**
+ * Codes the API puts in a 5xx body when the failure is on TestDriver's side
+ * and will not clear up on a retry (e.g. our AI provider key was rejected).
+ */
+const NON_RETRYABLE_SERVER_CODES = [
+  "GOOGLE_PLATFORM_KEY_ERROR",
+  "OPENROUTER_PLATFORM_KEY_ERROR",
+];
 
 /**
  * API error codes that mean "your configuration is wrong" rather than
@@ -36,6 +50,9 @@ const DEFAULT_RETRY_CONFIG = {
  * retrying only delays the message the user needs to read.
  */
 const CONFIG_ERROR_CODES = [
+  "GOOGLE_KEY_ERROR",
+  "GOOGLE_KEY_REQUIRED",
+  // Kept for backward compatibility with older API deployments.
   "OPENROUTER_KEY_ERROR",
   "OPENROUTER_KEY_REQUIRED",
 ];
@@ -58,9 +75,14 @@ function apiErrorCode(error) {
  * @returns {boolean} Whether the request should be retried
  */
 function isRetryableError(error, config = DEFAULT_RETRY_CONFIG) {
-  // A rejected OpenRouter key (or a missing one) is not going to start working
+  // A rejected Google key (or a missing one) is not going to start working
   // on attempt two — surface it now instead of after ten backoffs.
   if (CONFIG_ERROR_CODES.includes(apiErrorCode(error))) {
+    return false;
+  }
+
+  // Same for a server-side failure the API tells us is not transient.
+  if (NON_RETRYABLE_SERVER_CODES.includes(apiErrorCode(error))) {
     return false;
   }
 
@@ -128,8 +150,14 @@ async function withRetry(fn, options = {}) {
     } catch (error) {
       lastError = error;
       
+      // A plain 500 gets a smaller budget than gateway/network errors.
+      const maxForThisError =
+        error.response?.status === 500 && config.maxServerErrorRetries != null
+          ? Math.min(config.maxRetries, config.maxServerErrorRetries)
+          : config.maxRetries;
+
       // Don't retry if we've exhausted attempts or error isn't retryable
-      if (attempt >= config.maxRetries || !isRetryableError(error, config)) {
+      if (attempt >= maxForThisError || !isRetryableError(error, config)) {
         throw error;
       }
       
@@ -607,7 +635,7 @@ const createSDK = (emitter, config, sessionInstance) => {
       const status = error.response?.status;
 
       // Configuration errors (400 + a known code) — the API rejected the call
-      // for a reason the user can fix, most often an OpenRouter key that was
+      // for a reason the user can fix, most often a Google key that was
       // revoked, ran out of credit, or was never configured. These used to
       // arrive as a bare "Request failed with status code 400" and get folded
       // into "element not found", so the real cause never reached the user.

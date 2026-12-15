@@ -66,6 +66,20 @@ interface ToolResultData {
   debuggerUrl?: string;
   sessionId?: string;
   duration?: number;
+  imageError?: string;  // Why the image could not be shown (set client-side)
+}
+
+// `_meta` key the server uses to send the image inline with a tool result.
+const INLINE_IMAGE_META_KEY = "testdriver/image";
+
+/**
+ * Read the image the server inlined in the tool result's `_meta`, as a data URL.
+ * Null when the result carries none (older server, or an image too large to inline).
+ */
+function inlineImageUrl(result: CallToolResult): string | null {
+  const image = result._meta?.[INLINE_IMAGE_META_KEY] as { mimeType?: string; data?: string } | undefined;
+  if (!image || typeof image.data !== "string" || !image.data) return null;
+  return `data:${image.mimeType || "image/png"};base64,${image.data}`;
 }
 
 // Store session info globally for display
@@ -219,6 +233,12 @@ function addOverlays(data: ToolResultData) {
       setTimeout(() => addOverlays(data), 50);
       return;
     }
+
+    // Align overlay layer to the image box so coordinates stay accurate when centered
+    overlaysEl.style.left = `${screenshotEl.offsetLeft}px`;
+    overlaysEl.style.top = `${screenshotEl.offsetTop}px`;
+    overlaysEl.style.width = `${displayedWidth}px`;
+    overlaysEl.style.height = `${displayedHeight}px`;
     
     // Track the focal point for zoom
     let focalX: number | undefined;
@@ -339,6 +359,9 @@ function renderResult(data: ToolResultData) {
   if (data.error) {
     statusText += ` - ${data.error}`;
   }
+  if (data.imageError) {
+    statusText += ` - ${data.imageError}`;
+  }
   
   actionStatusEl.textContent = statusText;
   actionStatusEl.className = statusClass;
@@ -384,15 +407,25 @@ function renderResult(data: ToolResultData) {
   // Update target info for find/find_and_click actions
   if (data.element && (data.action === "find" || data.action === "find_and_click")) {
     const el = data.element;
-    let targetHtml = `<strong>Target:</strong> "${el.description || "Element"}"`;
+    targetInfoEl.replaceChildren();
+
+    const labelEl = document.createElement("strong");
+    labelEl.textContent = "Target:";
+    targetInfoEl.append(labelEl, ` ${el.description || "Element"}`);
+
     if (el.centerX !== undefined && el.centerY !== undefined) {
-      targetHtml += ` <span class="target-coords">(${Math.round(el.centerX)}, ${Math.round(el.centerY)})</span>`;
+      const coordsEl = document.createElement("span");
+      coordsEl.className = "target-coords";
+      coordsEl.textContent = `(${Math.round(el.centerX)}, ${Math.round(el.centerY)})`;
+      targetInfoEl.append(" ", coordsEl);
     }
     if (el.confidence !== undefined) {
       const confidencePercent = Math.round(el.confidence * 100);
-      targetHtml += ` <span class="target-confidence ${confidencePercent >= 70 ? 'high' : confidencePercent >= 40 ? 'medium' : 'low'}">${confidencePercent}%</span>`;
+      const confidenceEl = document.createElement("span");
+      confidenceEl.className = `target-confidence ${confidencePercent >= 70 ? 'high' : confidencePercent >= 40 ? 'medium' : 'low'}`;
+      confidenceEl.textContent = `${confidencePercent}%`;
+      targetInfoEl.append(" ", confidenceEl);
     }
-    targetInfoEl.innerHTML = targetHtml;
     targetInfoEl.classList.remove("hidden");
   } else {
     targetInfoEl.classList.add("hidden");
@@ -413,7 +446,7 @@ function renderResult(data: ToolResultData) {
       screenshotNaturalWidth = screenshotEl.naturalWidth;
       screenshotNaturalHeight = screenshotEl.naturalHeight;
       // Show the container and add overlays now that we know dimensions
-      containerEl.style.display = "block";
+      containerEl.style.display = "flex";
       addOverlays(data);
       // Hide loading state
       hideLoading();
@@ -434,28 +467,22 @@ const app = new App({ name: "TestDriver Screenshot", version: "1.0.0" });
 /**
  * Fetch screenshot blob from resource URI and convert to data URL
  */
-async function fetchScreenshotFromResource(resourceUri: string): Promise<string | null> {
-  try {
-    console.info("Fetching screenshot from resource:", resourceUri);
-    const result = await app.request(
-      { method: "resources/read", params: { uri: resourceUri } },
-      ReadResourceResultSchema,
-    );
+async function fetchScreenshotFromResource(resourceUri: string): Promise<string> {
+  console.info("Fetching screenshot from resource:", resourceUri);
+  const result = await app.request(
+    { method: "resources/read", params: { uri: resourceUri } },
+    ReadResourceResultSchema,
+  );
 
-    const content = result.contents[0];
-    if (!content || !("blob" in content)) {
-      console.error("Resource did not contain blob data");
-      return null;
-    }
-
-    // Convert base64 blob to data URL
-    const dataUrl = `data:${content.mimeType || "image/png"};base64,${content.blob}`;
-    console.info("Screenshot fetched successfully, blob length:", content.blob.length);
-    return dataUrl;
-  } catch (error) {
-    console.error("Failed to fetch screenshot resource:", error);
-    return null;
+  const content = result.contents[0];
+  if (!content || !("blob" in content)) {
+    throw new Error("Resource did not contain image data");
   }
+
+  // Convert base64 blob to data URL
+  const dataUrl = `data:${content.mimeType || "image/png"};base64,${content.blob}`;
+  console.info("Screenshot fetched successfully, blob length:", content.blob.length);
+  return dataUrl;
 }
 
 // 2. Register handlers BEFORE connecting
@@ -501,13 +528,22 @@ app.ontoolresult = async (result) => {
   console.info("Has screenshotResourceUri:", !!data.screenshotResourceUri);
   console.info("Has croppedImageResourceUri:", !!data.croppedImageResourceUri);
   
-  // If a screenshot or cropped image resource URI is provided, fetch the image from it
+  // Prefer the image the server sent inline with the result: no extra request.
+  if (!data.imageUrl) {
+    data.imageUrl = inlineImageUrl(result) ?? undefined;
+  }
+
+  // Otherwise fall back to fetching it by resource URI. If that fails, say so in
+  // the status bar instead of silently rendering an empty frame.
   const resourceUri = data.screenshotResourceUri || data.croppedImageResourceUri;
   if (resourceUri && !data.imageUrl) {
     showLoading("Fetching image...");
-    const imageUrl = await fetchScreenshotFromResource(resourceUri);
-    if (imageUrl) {
-      data.imageUrl = imageUrl;
+    try {
+      data.imageUrl = await fetchScreenshotFromResource(resourceUri);
+    } catch (error) {
+      console.error("Failed to fetch screenshot resource:", error);
+      const reason = error instanceof Error ? error.message : String(error);
+      data.imageError = `Screenshot unavailable: ${reason}`;
     }
   }
   
@@ -531,11 +567,16 @@ app.onerror = (error) => {
 app.onhostcontextchanged = handleHostContextChanged;
 
 // 3. Connect to host
+showLoading("Connecting to session...");
 app.connect().then(() => {
+  showLoading("Waiting for first action...");
   const ctx = app.getHostContext();
   if (ctx) {
     handleHostContextChanged(ctx);
   }
+}).catch((error) => {
+  console.error("Failed to connect to host:", error);
+  showLoading("Connection failed");
 });
 
 // Insert target info element after screenshot wrapper

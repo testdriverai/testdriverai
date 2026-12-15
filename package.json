@@ -1,7 +1,7 @@
 {
   "name": "testdriverai",
-  "version": "7.11.171",
-  "description": "Next generation autonomous AI agent for end-to-end testing of web & desktop",
+  "version": "7.11.316",
+  "description": "TestDriver tests your agents, MCP servers, and plugins inside the real AI applications your customers use.",
   "main": "sdk.js",
   "types": "sdk.d.ts",
   "exports": {
@@ -80,7 +80,7 @@
     "generate-report": "junit-viewer --results=out.xml --save=report.html",
     "serve-report": "npx http-server . -p 8080 -o report.html",
     "report": "npm run generate-report && npm run serve-report",
-    "generate:skills": "node scripts/generate-skills.js",
+    "generate:skills": "node docs/_scripts/generate-skills.js",
     "build:mcp": "cd mcp-server && npm ci && npm run build",
     "prepublishOnly": "npm run build:mcp"
   },

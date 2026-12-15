@@ -6,6 +6,12 @@ const { version } = require("../../package.json");
 const { withRetry, getSentryTraceHeaders } = require("./sdk");
 const sentry = require("../../lib/sentry");
 
+// How long the runner may be silent (after answering a keepalive at least
+// once) before the session is ended. 0 turns the check off.
+const RUNNER_SILENCE_MS = process.env.TD_RUNNER_SILENCE_MS !== undefined
+  ? Number(process.env.TD_RUNNER_SILENCE_MS) || 0
+  : 120000;
+
 // How long (ms) to keep polling for a free concurrency slot before giving up.
 // Configurable via TD_CONCURRENCY_MAX_WAIT (in seconds). Defaults to 60s.
 // A value of 0 (or negative) disables polling entirely — fail on first denial.
@@ -43,9 +49,11 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
       this._sandboxId = null;
       this._disconnectedAt = null; // tracks when Realtime connection dropped (for timeout extension on reconnect)
 
-      // Rate limiting state for Ably publishes (Ably limits to 50 msg/sec per connection)
+      // Ably enforces `channel.maxRate` (50 msg/sec) across *every* publisher
+      // on the session channel, not per connection. The SDK, the runner
+      // (20/sec), and the API all share it, so the SDK takes 25/sec.
       this._publishLastTime = 0;
-      this._publishMinIntervalMs = 25; // 40 msg/sec max, safely under Ably's 50 limit
+      this._publishMinIntervalMs = 40;
       this._publishCount = 0;
       this._publishWindowStart = Date.now();
     }
@@ -193,6 +201,7 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
         // full stdout can be reconstructed when the final response arrives.
         // (The runner streams stdout in ~16KB chunks and omits it from the
         // final response to stay under Ably's 64KB message limit.)
+        self._noteRunnerAlive();
         if (message.type === "exec.output") {
           if (message.requestId) {
             if (!self._execBuffers[message.requestId]) {
@@ -277,9 +286,26 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
             // For exec (commands.run): the runner streams stdout via exec.output
             // chunks and sends only returncode+stderr in the final response.
             // Reconstruct stdout from the accumulated buffer.
+            // Newer runners also put small stdout inline (`stdoutInline`); that
+            // copy is authoritative, since a dropped exec.output chunk would
+            // otherwise silently truncate it.
             var streamedStdout = self._execBuffers[message.requestId];
-            if (streamedStdout !== undefined && resolvedValue && resolvedValue.out) {
-              resolvedValue.out.stdout = streamedStdout;
+            var out = resolvedValue && resolvedValue.out;
+            if (out && out.stdoutInline === true) {
+              // keep out.stdout as sent by the runner
+            } else if (streamedStdout !== undefined && out) {
+              out.stdout = streamedStdout;
+              if (
+                typeof out.stdoutBytes === "number" &&
+                streamedStdout.length < out.stdoutBytes
+              ) {
+                logger.warn(
+                  "[exec] stdout may be incomplete: received " +
+                    streamedStdout.length + " of " + out.stdoutBytes +
+                    " bytes streamed by the sandbox (requestId=" + message.requestId + ")",
+                );
+                out.stdoutIncomplete = true;
+              }
             }
             delete self._execBuffers[message.requestId];
 
@@ -293,6 +319,7 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
       this._onFileMsg = function (msg) {
         var message = msg.data;
         if (!message) return;
+        self._noteRunnerAlive();
         logger.debug(`[realtime] Received file: type=${message.type || 'unknown'} (requestId=${message.requestId || 'none'})`);
         if (message.requestId && self.ps[message.requestId]) {
           emitter.emit(events.sandbox.received);
@@ -303,6 +330,25 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
       };
       this._fileSubscription = await this._sessionChannel.subscribe("file", this._onFileMsg);
 
+      // ─── Is the runner still there? ────────────────────────────────────
+      // The runner answers each keepalive below with "keepalive.ack" marked
+      // `from: "runner"` (the API answers too, unmarked: it is not the
+      // sandbox). Once it has answered one, two minutes with no ack and no
+      // other message from it means the sandbox was stopped or lost its
+      // connection: end the
+      // session, so every later command does not wait out its own timeout
+      // (five minutes each) on a machine that is gone.
+      this._runnerAckSeen = false;
+      this._lastRunnerSignal = Date.now();
+      this._runnerGone = null;
+      this._onLivenessMsg = function (msg) {
+        if (msg.data && msg.data.type === "keepalive.ack" && msg.data.from === "runner") {
+          self._runnerAckSeen = true;
+          self._noteRunnerAlive();
+        }
+      };
+      await this._sessionChannel.subscribe("control", this._onLivenessMsg);
+
       // Idle keepalive: publish a control message every 30s so the API renews the
       // Redis lease (LEASE_RENEWAL_WINDOW_MS = 2min). Without this, an idle session
       // (no commands) lets the lease lapse and the sandbox is reaped mid-test on
@@ -312,6 +358,10 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
         self._sessionChannel.publish("control", { type: "keepalive" }).catch(function (err) {
           logger.debug("[realtime] keepalive publish failed (non-fatal): " + (err.message || err));
         });
+        var silentMs = Date.now() - self._lastRunnerSignal;
+        if (RUNNER_SILENCE_MS > 0 && self._runnerAckSeen && !self._runnerGone && silentMs > RUNNER_SILENCE_MS) {
+          self._declareRunnerGone(silentMs);
+        }
       }, 30000);
       if (this.heartbeat.unref) this.heartbeat.unref();
 
@@ -343,6 +393,8 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
       this._ably.connection.on("connected", function () {
         // Log reconnection so the user knows the blip was recovered
         logger.debug("[realtime] Connection: reconnected");
+        // Nothing from the runner could arrive while this side was offline.
+        self._lastRunnerSignal = Date.now();
         // Extend any pending command timeouts by the disconnection duration so
         // commands whose timer was counting down while the connection was down
         // don't get incorrectly timed out.
@@ -425,6 +477,42 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
           }
         }
       });
+    }
+
+    _noteRunnerAlive() {
+      this._lastRunnerSignal = Date.now();
+      if (this._runnerGone) {
+        logger.warn("[realtime] The sandbox's runner is answering again");
+        this._runnerGone = null;
+      }
+    }
+
+    /**
+     * The runner has gone silent: fail what is waiting on it, and (in
+     * _sendAbly) everything sent after, with one error that says so.
+     */
+    _declareRunnerGone(silentMs) {
+      var seconds = Math.round(silentMs / 1000);
+      var error = new Error(
+        "The sandbox stopped answering: nothing from its runner for " + seconds +
+        "s. It was stopped or lost its connection, so this session is over."
+      );
+      error.name = "SandboxGoneError";
+      error.code = "SANDBOX_GONE";
+      this._runnerGone = error;
+      logger.error("[realtime] " + error.message);
+      var pendingIds = Object.keys(this.ps);
+      for (var i = 0; i < pendingIds.length; i++) {
+        var entry = this.ps[pendingIds[i]];
+        delete this.ps[pendingIds[i]];
+        delete this._execBuffers[pendingIds[i]];
+        if (entry) entry.reject(error);
+      }
+    }
+
+    /** The error that ended the session if the sandbox is gone, or null. */
+    gone() {
+      return this._runnerGone || null;
     }
 
     /**
@@ -523,9 +611,11 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
           });
           return response.data;
         } catch (err) {
-          // Concurrency limit — poll forever until a slot opens
+          // Concurrency limit, or (pool: true) every runner in the team's
+          // pool busy or none connected yet — poll until one frees up
           var responseData = err.response && err.response.data;
-          if (responseData && responseData.errorCode === "CONCURRENCY_LIMIT_EXCEEDED") {
+          var waitingForRunner = !!responseData && responseData.errorCode === "RUNNER_UNAVAILABLE";
+          if (responseData && (responseData.errorCode === "CONCURRENCY_LIMIT_EXCEEDED" || waitingForRunner)) {
             var elapsed = Date.now() - startTime;
             if (elapsed >= concurrencyMaxWait) {
               var giveUpErr = new Error(
@@ -537,9 +627,11 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
               throw giveUpErr;
             }
             logger.log(
-              "Concurrency limit reached — waiting " +
+              (waitingForRunner
+                ? (responseData.errorMessage || "No runner available") + " — waiting "
+                : "Concurrency limit reached — waiting ") +
               concurrencyRetryInterval / 1000 +
-              "s for a slot to become available (" +
+              (waitingForRunner ? "s for a runner (" : "s for a slot to become available (") +
               Math.round(elapsed / 1000) +
               "s elapsed)...",
             );
@@ -566,6 +658,9 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
 
     send(message, timeout) {
       if (timeout === undefined) timeout = 300000;
+
+      // A sandbox that is gone answers nothing: fail now, not after the timeout.
+      if (this._runnerGone) return Promise.reject(this._runnerGone);
       if (message.type === "create" || message.type === "direct") {
         return this._sendHttp(message, timeout);
       }
@@ -591,6 +686,7 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
         if (message.ami) body.ami = message.ami;
         if (message.instanceType) body.instanceType = message.instanceType;
         if (message.e2bTemplateId) body.e2bTemplateId = message.e2bTemplateId;
+        if (message.pool) body.pool = true;
         if (message.keepAlive !== undefined) body.keepAlive = message.keepAlive;
       }
 
@@ -803,6 +899,7 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
         if (message.ami) provisionBody.ami = message.ami;
         if (message.instanceType) provisionBody.instanceType = message.instanceType;
         if (message.e2bTemplateId) provisionBody.e2bTemplateId = message.e2bTemplateId;
+        if (message.pool) provisionBody.pool = true;
         if (message.keepAlive !== undefined) provisionBody.keepAlive = message.keepAlive;
 
         reply = await this._httpPostWithConcurrencyRetry(
@@ -951,6 +1048,7 @@ const createSandbox = function (emitter, analytics, sessionInstance) {
         if (message.ami) pollBody.ami = message.ami;
         if (message.instanceType) pollBody.instanceType = message.instanceType;
         if (message.e2bTemplateId) pollBody.e2bTemplateId = message.e2bTemplateId;
+        if (message.pool) pollBody.pool = true;
         if (message.keepAlive !== undefined) pollBody.keepAlive = message.keepAlive;
 
         reply = await this._httpPostWithConcurrencyRetry(

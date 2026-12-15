@@ -1,164 +1,82 @@
 ---
-title: "mouseUp"
-description: "Release the mouse button"
+title: "mouseUp()"
+sidebarTitle: "mouseUp"
+description: "Release the left mouse button on an element, to finish a drag."
 icon: "arrow-pointer"
 ---
 
-## Overview
-
-The `mouseUp()` method releases the mouse button. It completes a drag operation or a custom mouse gesture that you started with [`mouseDown()`](/mouse-down). Call it without parameters to release the button at the present mouse position.
-
-## Syntax
+Release the mouse button you pressed with [`mouseDown()`](/mouse-down). Call it on the element where the drag should end:
 
 ```javascript
-// Release mouse button at current position
-await ai.mouseUp();
+await testdriver.find('Task card titled "Write docs"').mouseDown();
+await testdriver.find('Done column').mouseUp();
 ```
 
-## Parameters
+## element.mouseUp()
 
-None. The mouse button is released at the current cursor position.
+Moves the mouse to the point where [`find()`](/find) located the element, then releases the left button. Because the mouse moves before the release, the app sees a drag rather than a jump. It's the same as `element.click('mouseUp')`.
 
-## Returns
+```typescript
+element.mouseUp(): Promise<void>
+```
 
-It returns a `Promise<void>`. The promise resolves when TestDriver releases the mouse button.
+It takes no parameters.
+
+### Errors
+
+Throws an `ElementNotFoundError` if `find()` didn't locate the element. See [click()](/click#errors) for how to check `found()` first.
+
+## Release at coordinates
+
+The client has no `mouseUp()` method. To release the button at a point on the screen, pass `action: 'mouseUp'` to [`testdriver.click()`](/click#testdriver-click-options):
+
+```javascript
+await testdriver.click({ x: 600, y: 300, action: 'mouseUp' });
+```
+
+Prefer `element.mouseUp()`, which keeps working when the layout or screen size changes.
 
 ## Examples
 
-### Complete Drag and Drop
+### Drop a file into an upload area
 
 ```javascript
-// Start dragging
-await ai.mouseDown('file to drag');
-
-// Move to drop location
-await ai.hover('target folder');
-
-// Complete the drop
-await ai.mouseUp();
+await testdriver.find('invoice.pdf in the file list').mouseDown();
+await testdriver.find('Drop files here area').hover();
+await testdriver.find('Drop files here area').mouseUp();
 ```
 
-### Selecting Multiple Files
+### Resize a panel
 
 ```javascript
-import { test } from 'vitest';
-import { vscode } from '@testdriver/sdk';
+await testdriver.find('divider between the sidebar and the editor').mouseDown();
+await testdriver.find('middle of the editor area').mouseUp();
+```
 
-test('selects range of files', async () => {
-  const { ai } = await vscode();
-  
-  // Click first file
-  await ai.click('first-file.js in explorer');
-  
-  // Hold shift and click last file
-  await ai.pressKeys('Shift');
-  await ai.mouseDown('last-file.js in explorer');
-  await ai.mouseUp();
-  
-  // Verify multiple files selected
-  const selectedCount = await ai.find('status bar showing file count');
-  expect(selectedCount.text).toContain('5 files');
+## Complete example
+
+```javascript tests/drag-and-drop.test.mjs
+import { describe, expect, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
+
+describe('Drag and drop', () => {
+  it('moves a task to the Done column', async (context) => {
+    const testdriver = TestDriver(context);
+    await testdriver.provision.chrome({ url: 'https://your-app.example.com/board' });
+
+    await testdriver.find('Task card titled "Write docs"').mouseDown();
+    await testdriver.find('Done column').hover();
+    await testdriver.find('Done column').mouseUp();
+
+    const result = await testdriver.assert('the "Write docs" card is in the Done column');
+    expect(result).toBe(true);
+  });
 });
 ```
 
-### Drawing Application
+## Related
 
-```javascript
-test('draws a shape', async () => {
-  const { ai } = await chrome('https://drawing-app.example.com');
-  
-  // Select pencil tool
-  await ai.click('pencil tool');
-  
-  // Draw a line
-  await ai.mouseDown('canvas near top-left');
-  await ai.hover('canvas center');
-  await ai.hover('canvas bottom-right');
-  await ai.mouseUp();
-  
-  // Verify drawing exists
-  const strokes = await ai.exec('canvas.getContext("2d").getImageData(0,0,100,100)');
-  expect(strokes).toBeTruthy();
-});
-```
-
-### Resizing Window Panels
-
-```javascript
-test('resizes editor panel', async () => {
-  const { ai } = await vscode();
-  
-  // Grab the divider
-  await ai.mouseDown('panel resize divider');
-  
-  // Drag to new position
-  await ai.hover('position 400 pixels from left');
-  
-  // Release to complete resize
-  await ai.mouseUp();
-  
-  // Verify new panel size
-  const panel = await ai.find('editor panel');
-  expect(panel.width).toBeGreaterThan(350);
-});
-```
-
-### Drag to Reorder List Items
-
-```javascript
-import { test } from 'vitest';
-import { chrome } from '@testdriver/sdk';
-
-test('reorders tasks in list', async () => {
-  const { ai } = await chrome('https://todo-app.example.com');
-  
-  // Start dragging first task
-  await ai.mouseDown('drag handle on first task');
-  
-  // Move down to third position
-  await ai.hover('third task position');
-  
-  // Drop the task
-  await ai.mouseUp();
-  
-  // Verify new order
-  const thirdTask = await ai.find('third task in list');
-  expect(thirdTask.text).toContain('Original first task');
-});
-```
-
-### Text Selection with Mouse
-
-```javascript
-test('selects text with mouse drag', async () => {
-  const { ai } = await chrome('https://document.example.com');
-  
-  // Start selection at beginning of word
-  await ai.mouseDown('start of "TestDriver" word');
-  
-  // Drag to end of word
-  await ai.hover('end of "TestDriver" word');
-  
-  // Complete selection
-  await ai.mouseUp();
-  
-  // Verify selection
-  const selection = await ai.exec('window.getSelection().toString()');
-  expect(selection).toBe('TestDriver');
-});
-```
-
-## Important Notes
-
-- `mouseUp()` must be preceded by [`mouseDown()`](/mouse-down) to have an effect
-- Releases the button at the current cursor position
-- Completes any drag or selection operation that was in progress
-- For simple clicks, use [`click()`](/click) instead of mouseDown/mouseUp pair
-
-## Related Methods
-
-- [`mouseDown()`](/mouse-down) - Press mouse button without releasing
-- [`hover()`](/hover) - Move mouse to element
-- [`click()`](/click) - Complete click (mouseDown + mouseUp)
-- [`doubleClick()`](/double-click) - Double-click on element
-- [`rightClick()`](/right-click) - Right-click for context menu
+- [mouseDown()](/mouse-down): press the button
+- [hover()](/hover): move the mouse while the button is down
+- [click()](/click): a full press and release
+- [Perform actions](/performing-actions): every kind of action in one guide

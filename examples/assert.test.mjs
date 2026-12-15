@@ -1,6 +1,5 @@
 /**
- * TestDriver SDK - Assert Test (Vitest)
- * Converted from: testdriver/acceptance/assert.yaml
+ * Opens the TestDriver sandbox login page and asserts that it loaded.
  */
 
 import { describe, expect, it } from "vitest";
@@ -12,13 +11,12 @@ describe("Assert Test", () => {
     const testdriver = TestDriver(context, {
       ...getDefaults(context),
     });
-    
-    // provision.chrome() automatically calls ready() and starts dashcam
+
     await testdriver.provision.chrome({
       url: 'http://testdriver-sandbox.vercel.app/login',
     });
 
-    // Take a screenshot
+    // Save a screenshot to .testdriver/screenshots for debugging
     await testdriver.screenshot();
 
     // Assert the TestDriver.ai Sandbox login page is displayed
@@ -28,20 +26,5 @@ describe("Assert Test", () => {
 
     expect(result).toBeTruthy();
   });
-  // it("should assert the testdriver login page shows 2", async (context) => {
-  //   const testdriver = TestDriver(context);
-    
-  //   // provision.chrome() automatically calls ready() and starts dashcam
-  //   await testdriver.provision.chrome({
-  //     url: 'http://testdriver-sandbox.vercel.app/login',
-  //   });
-
-  //   // Assert the TestDriver.ai Sandbox login page is displayed
-  //   const result = await testdriver.assert(
-  //     "the TestDriver.ai Sandbox login page is displayed",
-  //   );
-
-  //   expect(result).toBeTruthy();
-  // });
 });
 

@@ -1,6 +1,5 @@
 /**
- * TestDriver SDK - Parse Test (Vitest)
- * Opens Airbnb and runs the .parse() SDK command to analyze the screen.
+ * Opens Airbnb and runs parse() to list the UI elements on screen.
  */
 
 import { describe, it } from "vitest";

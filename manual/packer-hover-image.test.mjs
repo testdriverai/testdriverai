@@ -8,7 +8,7 @@
  * Usage:
  *   TD_API_ROOT=http://localhost:1337 \
  *   TD_API_KEY=<key> \
- *   npx vitest run examples/packer-hover-image.test.mjs
+ *   vitest run examples/packer-hover-image.test.mjs
  *
  * The packer build takes ~25 minutes, and the hover-image test ~5-10 minutes,
  * so the overall test timeout is set to 60 minutes.

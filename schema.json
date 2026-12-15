@@ -273,7 +273,9 @@
                 "command",
                 "option",
                 "optionleft",
-                "optionright"
+                "optionright",
+                "cmdorctrl",
+                "altoroption"
               ]
             }
           }

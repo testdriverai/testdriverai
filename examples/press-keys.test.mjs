@@ -1,6 +1,7 @@
 /**
- * TestDriver SDK - Press Keys Test (Vitest)
- * Converted from: testdriver/acceptance/press-keys.yaml
+ * Uses keyboard shortcuts to open a new tab, open DevTools, and navigate
+ * to a URL. 'cmdorctrl' and 'altoroption' are Command and Option on a Mac
+ * sandbox and Ctrl and Alt elsewhere, so the same test runs on every OS.
  */
 
 import { describe, expect, it } from "vitest";
@@ -18,22 +19,23 @@ describe("Press Keys Test", () => {
     await signInButton.click();
 
     // Open new tab
-    await testdriver.pressKeys(["ctrl", "t"]);
+    await testdriver.pressKeys(["cmdorctrl", "t"]);
 
-    // Poll for "Learn more" to appear
+    // Wait for the new tab page to load
     let imagesLink = await testdriver.find("Images", {timeout: 5000});
 
     expect(imagesLink.found()).toBeTruthy();
 
-    // Open DevTools
-    await testdriver.pressKeys(["ctrl", "shift", "i"]);
+    // Open DevTools: Chrome uses Cmd+Option+I on a Mac, Ctrl+Shift+I elsewhere
+    const isMac = (process.env.TD_OS || "linux") === "mac";
+    await testdriver.pressKeys(isMac ? ["cmdorctrl", "altoroption", "i"] : ["ctrl", "shift", "i"]);
 
-    // Poll for "Elements" to appear
+    // Wait for the DevTools Elements panel
     let elements = await testdriver.find("Elements", {timeout: 5000});
     expect(elements.found()).toBeTruthy();
 
     // Open another tab and navigate
-    await testdriver.pressKeys(["ctrl", "t"]);
+    await testdriver.pressKeys(["cmdorctrl", "t"]);
     await testdriver.type("google.com");
     await testdriver.pressKeys(["enter"]);
 

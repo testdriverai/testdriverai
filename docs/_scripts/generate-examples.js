@@ -108,11 +108,18 @@ function transformContentForDocs(content) {
     ''
   );
 
-  // Replace getDefaults(context) spread with inline defaults
-  transformed = transformed.replace(
-    /\{\s*\.\.\.getDefaults\(context\)\s*/g,
-    '{ ip: context.ip || process.env.TD_IP'
-  );
+  // Drop CI-only TestDriver options so readers see the minimal setup:
+  // `...getDefaults(context)` (sandbox IP, preview and cache settings for CI)
+  // and `headless: true` (deprecated, and only there to keep CI runs headless).
+  transformed = transformed.replace(/\.\.\.getDefaults\(context\),?\s*/g, '');
+  transformed = transformed.replace(/headless:\s*true,?\s*/g, '');
+  // `TestDriver(context, { })` left empty by the removals above
+  transformed = transformed.replace(/TestDriver\(context,\s*\{\s*\}\s*\)/g, 'TestDriver(context)');
+  // Tidy `{ ` / ` }` padding left behind on single-line option objects
+  transformed = transformed.replace(/TestDriver\(context,\s*\{\s*([^{}\n]*?)\s*\}\)/g, 'TestDriver(context, { $1 })');
+
+  // Drop the file's leading JSDoc header; the page's intro already says what the test does
+  transformed = transformed.replace(/^\/\*\*\n[\s\S]*?\n\s*\*\/\n+/, '');
 
   return transformed;
 }
@@ -123,8 +130,8 @@ function parseTestFile(filePath) {
   const content = transformContentForDocs(raw);
   const filename = path.basename(filePath);
 
-  // Extract JSDoc comment at top of file
-  const jsdocMatch = content.match(/^\/\*\*\n([\s\S]*?)\n\s*\*\//);
+  // Extract JSDoc comment at top of file (from the raw source; the docs copy strips it)
+  const jsdocMatch = raw.match(/^\/\*\*\n([\s\S]*?)\n\s*\*\//);
   const jsdoc = jsdocMatch
     ? jsdocMatch[1]
         .split("\n")
@@ -197,7 +204,7 @@ async function generateAIDescription(testMeta, options) {
     return generateFallbackDescription(testMeta);
   }
 
-  const prompt = `You are a technical writer for TestDriver.ai documentation. Generate a concise 2-3 paragraph description for this test example.
+  const prompt = `You are a technical writer for TestDriver.ai documentation. Write the one- or two-sentence introduction for this test example's docs page.
 
 Test file: ${testMeta.filename}
 Test suite name: ${testMeta.describeName || "N/A"}
@@ -209,12 +216,7 @@ Test code:
 ${testMeta.content}
 \`\`\`
 
-Write a description that:
-1. Explains what this test demonstrates (first paragraph)
-2. Describes the key TestDriver SDK methods used (second paragraph)
-3. Mentions any important patterns or best practices shown (optional third paragraph)
-
-Keep it professional and focused on helping developers understand the example. Do not include code blocks in your response.`;
+Say what the test does and which TestDriver methods it demonstrates, in second person and present tense (for example: "This test opens the login page and uses \`assert()\` to check that it loaded."). No marketing words, no headings, no code blocks.`;
 
   try {
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -226,7 +228,7 @@ Keep it professional and focused on helping developers understand the example. D
       body: JSON.stringify({
         model: "gpt-4o-mini",
         messages: [{ role: "user", content: prompt }],
-        max_tokens: 500,
+        max_tokens: 150,
         temperature: 0.7,
       }),
     });
@@ -259,10 +261,6 @@ function generateFallbackDescription(testMeta) {
       `This example demonstrates ${title.toLowerCase()} functionality using TestDriver.ai.`
     );
   }
-
-  parts.push(
-    "\nReview the source code below to understand the implementation details and patterns used."
-  );
 
   return parts.join("\n");
 }
@@ -397,62 +395,52 @@ description: "${shortDescription.replace(/"/g, '\\"')}"
 icon: "${testMeta.icon}"
 ---
 
-## Overview
-
 ${description}
 
 `;
 
-  // Add Live Test Run section if URL exists
+  // Recording of the latest CI run, if the manifest has one
   if (replayEmbedUrl) {
-    mdx += `## Live Test Run
-
-Watch this test execute in a real sandbox environment:
+    mdx += `## Watch it run
 
 {/* ${testMeta.filename} output */}
-<iframe 
-  src="${replayEmbedUrl}" 
-  width="100%" 
-  height="600" 
+<iframe
+  src="${replayEmbedUrl}"
+  width="100%"
+  height="600"
   style={{ border: "1px solid #333", borderRadius: "8px" }}
   allow="fullscreen"
 />
 
 `;
   } else {
-    mdx += `## Live Test Run
+    mdx += `## Watch it run
 
 <Note>
-  A live test recording will be available after the next CI run.
+  A recording appears here after the next CI run.
 </Note>
 
 `;
   }
 
-  // Add Source Code section
-  mdx += `## Source Code
+  mdx += `## The test
 
 \`\`\`javascript title="${testMeta.filename}"
 ${testMeta.content.trim()}
 \`\`\`
 
-## Running This Example
+## Run it
+
+The test is in the [TestDriver SDK repository](https://github.com/testdriverai/testdriverai/tree/main/examples). Clone it, install dependencies, and run the file:
 
 \`\`\`bash
-# Clone the TestDriver repository
 git clone https://github.com/testdriverai/testdriverai
-
-# Install dependencies
 cd testdriverai
 npm install
-
-# Run this specific example
 npx vitest run examples/${testMeta.filename}
 \`\`\`
 
-<Note>
-  Make sure you have \`TD_API_KEY\` set in your environment. Get one at [testdriver.ai](https://testdriver.ai).
-</Note>
+The test reads your API key from \`TD_API_KEY\`. Create a key at [console.testdriver.ai/team/api-keys](https://console.testdriver.ai/team/api-keys). Then set it in your environment or a \`.env\` file.
 `;
 
   return mdx;
@@ -491,8 +479,13 @@ function updateDocsNavigation(docsJson, examplePages, options) {
   }
 
   if (examplesGroup) {
-    // Update existing group
-    examplesGroup.pages = examplesPages;
+    // Keep the hand-picked order of pages already in the sidebar, drop pages
+    // whose test file is gone, and append new examples at the end.
+    const kept = examplesGroup.pages.filter(
+      (p) => typeof p === "string" && examplesPages.includes(p)
+    );
+    const added = examplesPages.filter((p) => !kept.includes(p));
+    examplesGroup.pages = [...kept, ...added];
     if (options.verbose) {
       console.log("🔄 Updated existing Examples group in navigation");
     }

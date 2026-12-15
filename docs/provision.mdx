@@ -1,313 +1,269 @@
 ---
-title: "Spawning a sandbox"
-sidebarTitle: "Spawning a sandbox"
-description: "Launch browsers, desktop apps, and extensions in your sandbox"
+title: "Launch apps in the sandbox"
+sidebarTitle: "Launching apps"
+description: "Start Chrome, a Chrome extension, VS Code, an Electron app, or an installer in the sandbox."
 icon: "rocket"
 mode: "wide"
 ---
 
-## Overview
-
-The Provision API sets up applications in your sandbox before the tests run. It downloads, installs, and starts browsers, desktop apps, VS Code, Chrome extensions, and more.
-
-Use the provision methods through `testdriver.provision.*`:
+Start the app you want to test with a `provision` method. Call one at the beginning of each test.
 
 ```javascript
-await testdriver.provision.chrome({ url: 'https://example.com' });
+await testdriver.provision.chrome({ url: 'https://testdriver-sandbox.vercel.app/login' });
 ```
 
-## Methods
+Every provision method:
 
-### chrome()
+- Launches or installs the app in the sandbox. The Chrome methods also wait until Chrome is ready.
+- Starts the [Dashcam](/dashcam) recording, unless you turned it off with `dashcam: false`.
+- Does nothing when the client was created with `reconnect: true`, because the app is already running.
 
-Start Google Chrome with an optional URL.
+| Method | Use it to test |
+| --- | --- |
+| [`chrome()`](#chrome-options) | A website |
+| [`chromeExtension()`](#chromeextension-options) | A Chrome extension |
+| [`vscode()`](#vscode-options) | VS Code or a VS Code extension |
+| [`installer()`](#installer-options) | A desktop app you download and install |
+| [`electron()`](#electron-options) | An Electron app |
+| [`dashcam()`](#dashcam-options) | Custom recording settings |
 
-```javascript
-await testdriver.provision.chrome(options?)
+## chrome(options)
+
+Opens Chrome at a URL.
+
+```typescript
+testdriver.provision.chrome(options?: ProvisionChromeOptions): Promise<void>
 ```
 
 <ParamField path="options" type="ProvisionChromeOptions">
   <Expandable title="properties">
     <ParamField path="url" type="string" default="http://testdriver-sandbox.vercel.app/">
-      The URL to go to after Chrome starts.
+      The page to open.
     </ParamField>
-    
-    <ParamField path="maximized" type="boolean" default={true}>
-      Start Chrome with the window at the maximum size.
+    <ParamField path="maximized" type="boolean" default="true">
+      Start with the window maximized.
     </ParamField>
-    
-    <ParamField path="guest" type="boolean" default={false}>
-      Start Chrome in the guest profile mode.
+    <ParamField path="guest" type="boolean" default="false">
+      Use Chrome's guest profile, with no saved data.
     </ParamField>
   </Expandable>
 </ParamField>
 
-```javascript
-// Basic
-await testdriver.provision.chrome({ url: 'https://example.com' });
+Chrome also records the site's network traffic in the Dashcam replay.
 
-// With guest mode
-await testdriver.provision.chrome({
-  url: 'https://example.com',
-  guest: true,
-  maximized: true,
-});
+```javascript
+await testdriver.provision.chrome({ url: 'https://example.com', guest: true });
 ```
 
-### chromeExtension()
+## chromeExtension(options)
 
-Install and start a Chrome extension. You can install it from a local unpacked directory. Or you can install it from the Chrome Web Store by the extension ID.
+Opens Chrome with an extension loaded.
 
-```javascript
-await testdriver.provision.chromeExtension(options)
+```typescript
+testdriver.provision.chromeExtension(options: ProvisionChromeExtensionOptions): Promise<void>
 ```
 
 <ParamField path="options" type="ProvisionChromeExtensionOptions" required>
-  One of `extensionPath` or `extensionId` is required.
+  Pass either `extensionId` or `extensionPath`. It throws if you pass neither.
 
   <Expandable title="properties">
-    <ParamField path="extensionPath" type="string">
-      Local path to an unpacked extension directory. The extension files are uploaded to the sandbox.
-    </ParamField>
-    
     <ParamField path="extensionId" type="string">
-      Chrome Web Store extension ID to install.
+      A Chrome Web Store extension ID. TestDriver downloads the extension into the sandbox.
     </ParamField>
-    
-    <ParamField path="maximized" type="boolean" default={true}>
-      Launch Chrome in maximized window mode.
+    <ParamField path="extensionPath" type="string">
+      The path to an unpacked extension **inside the sandbox**. Nothing is copied from your machine, so get the files there first, for example with [`exec()`](/exec).
+    </ParamField>
+    <ParamField path="maximized" type="boolean" default="true">
+      Start with the window maximized.
     </ParamField>
   </Expandable>
 </ParamField>
 
-```javascript
-// From local directory
-await testdriver.provision.chromeExtension({
-  extensionPath: './my-extension',
-});
+From the Chrome Web Store:
 
-// From Chrome Web Store
+```javascript
 await testdriver.provision.chromeExtension({
-  extensionId: 'abcdefghijklmnop',
+  extensionId: 'cjpalhdlnbpafiamejdnhcphjbkeiagm', // uBlock Origin
 });
 ```
 
-### vscode()
-
-Launch Visual Studio Code with an optional workspace and extensions.
+From source:
 
 ```javascript
-await testdriver.provision.vscode(options?)
+await testdriver.exec({
+  language: 'sh',
+  code: 'git clone https://github.com/your-org/your-extension.git /tmp/your-extension',
+});
+await testdriver.provision.chromeExtension({ extensionPath: '/tmp/your-extension' });
+```
+
+## vscode(options)
+
+Opens VS Code, optionally with a folder and extensions.
+
+```typescript
+testdriver.provision.vscode(options?: ProvisionVSCodeOptions): Promise<void>
 ```
 
 <ParamField path="options" type="ProvisionVSCodeOptions">
   <Expandable title="properties">
     <ParamField path="workspace" type="string">
-      Path to a workspace folder or `.code-workspace` file to open.
+      A folder or `.code-workspace` file in the sandbox to open.
     </ParamField>
-    
-    <ParamField path="extensions" type="string[]" default={[]}>
-      Array of VS Code extension IDs to install before launching.
+    <ParamField path="extensions" type="string[]" default="[]">
+      Marketplace extension IDs to install before VS Code opens.
     </ParamField>
   </Expandable>
 </ParamField>
 
 ```javascript
 await testdriver.provision.vscode({
-  workspace: '/home/testdriver/project',
-  extensions: ['ms-python.python', 'esbenp.prettier-vscode'],
+  workspace: '/tmp/my-project',
+  extensions: ['esbenp.prettier-vscode'],
 });
 ```
 
-### installer()
+## installer(options)
 
-Download and run an application installer. Supports `.msi`, `.exe`, `.deb`, `.rpm`, `.appimage`, `.sh`, `.dmg`, and `.pkg` formats.
+Downloads a file into the sandbox, installs it, and returns the downloaded file's path.
 
-```javascript
-await testdriver.provision.installer(options)
+```typescript
+testdriver.provision.installer(options: ProvisionInstallerOptions): Promise<string>
 ```
 
 <ParamField path="options" type="ProvisionInstallerOptions" required>
   <Expandable title="properties">
     <ParamField path="url" type="string" required>
-      Download URL for the installer.
+      Where to download the file from.
     </ParamField>
-    
     <ParamField path="filename" type="string">
-      Override the auto-detected filename from the URL.
+      The name to save the file as. By default, it comes from the download.
     </ParamField>
-    
     <ParamField path="appName" type="string">
-      Application name to focus after installation completes.
+      The app to bring to the front after installing.
     </ParamField>
-    
-    <ParamField path="launch" type="boolean" default={true}>
-      Whether to focus/launch the app after installation.
+    <ParamField path="launch" type="boolean" default="true">
+      Start the app after installing it.
+
+      - **`.deb` on Linux:** starts the app from its `.desktop` entry. If there isn't one and you set `appName`, it starts the package's first `/usr/bin` program.
+      - **`.sh` scripts:** runs the script.
+      - **Everywhere:** focuses `appName`, if you set it.
+
+      With `false`, packages are still installed, and a script is only made executable.
     </ParamField>
   </Expandable>
 </ParamField>
 
-**Behavior:**
-- Downloads the installer from the URL
-- Auto-detects the install method based on file extension
-- Runs the appropriate install command (e.g., `msiexec` for `.msi`, `dpkg` for `.deb`)
-- Optionally focuses the installed application
+TestDriver picks the install method from the file extension:
+
+| OS | Extension | What happens |
+| --- | --- | --- |
+| Windows | `.msi` | Installed quietly with `msiexec` |
+| Windows | `.exe` | Run with `/S` for a silent install |
+| Linux | `.deb` | Installed with `dpkg`. Missing dependencies are installed with `apt-get`, and the step fails if the package still isn't fully installed |
+| Linux | `.rpm` | Installed with `rpm` |
+| Linux | `.AppImage` | Made executable |
+| Linux | `.sh` | Made executable and run (only made executable with `launch: false`) |
+| macOS | `.dmg`, `.pkg` | Copied to Applications, or installed with `installer` |
+
+Other file types are downloaded but not installed.
 
 ```javascript
-// Windows MSI installer
+// Install bat, then check that it runs (bat has no window, so nothing is launched)
 await testdriver.provision.installer({
-  url: 'https://example.com/app-setup.msi',
-  appName: 'MyApp',
+  url: 'https://github.com/sharkdp/bat/releases/download/v0.24.0/bat_0.24.0_amd64.deb',
 });
+const output = await testdriver.exec({ language: 'sh', code: 'bat --version' });
+console.log(output); // for example "bat 0.24.0"
+```
 
-// Linux DEB package
+Install a desktop app and start it:
+
+```javascript
+// Installs Yaak and its dependencies, starts it, and brings its window to the front
 await testdriver.provision.installer({
-  url: 'https://example.com/app.deb',
-  appName: 'MyApp',
-  launch: true,
+  url: 'https://github.com/mountain-loop/yaak/releases/download/v2026.9.0/yaak_2026.9.0_amd64.deb',
+  appName: 'Yaak',
 });
 ```
 
-### electron()
+## electron(options)
 
-Launch an Electron application.
+Opens an Electron app that's already in the sandbox.
 
-```javascript
-await testdriver.provision.electron(options)
+```typescript
+testdriver.provision.electron(options: ProvisionElectronOptions): Promise<void>
 ```
 
 <ParamField path="options" type="ProvisionElectronOptions" required>
   <Expandable title="properties">
     <ParamField path="appPath" type="string" required>
-      Path to the Electron application directory or executable.
+      The path to the app in the sandbox. It throws if this is missing.
     </ParamField>
-    
-    <ParamField path="args" type="string[]" default={[]}>
-      Additional command-line arguments to pass to the Electron app.
+    <ParamField path="args" type="string[]" default="[]">
+      Extra command-line arguments for the app.
     </ParamField>
   </Expandable>
 </ParamField>
 
 ```javascript
-await testdriver.provision.electron({
-  appPath: '/home/testdriver/my-electron-app',
-  args: ['--no-sandbox'],
-});
+await testdriver.provision.electron({ appPath: '/tmp/my-electron-app', args: ['--no-sandbox'] });
 ```
 
-### dashcam()
+## dashcam(options)
 
-Start Dashcam recording with custom options. Usually called automatically by other provision methods, but can be called directly for custom configurations.
+Starts the Dashcam recording with your own settings. The other provision methods start it for you, so call this only to change the log file, the log name, or the recording's title.
 
-```javascript
-await testdriver.provision.dashcam(options?)
+```typescript
+testdriver.provision.dashcam(options?: ProvisionDashcamOptions): Promise<void>
 ```
 
 <ParamField path="options" type="ProvisionDashcamOptions">
   <Expandable title="properties">
     <ParamField path="logPath" type="string">
-      Path to the TestDriver log file. Defaults to `/tmp/testdriver.log` (Linux) or `C:\Users\testdriver\testdriver.log` (Windows).
+      A log file in the sandbox to include in the replay. Defaults to `/tmp/testdriver.log` on Linux, or `C:\Users\testdriver\testdriver.log` on Windows.
     </ParamField>
-    
     <ParamField path="logName" type="string" default="TestDriver Log">
-      Display name for the log file in the Dashcam replay.
+      The log's name in the replay.
     </ParamField>
-    
-    <ParamField path="webLogs" type="boolean" default={true}>
-      Enable web traffic log capture.
+    <ParamField path="webLogs" type="boolean" default="true">
+      Record network traffic. It covers the site opened with `chrome()`, or all traffic otherwise.
     </ParamField>
-    
     <ParamField path="title" type="string">
-      Recording title for the Dashcam session.
+      A title for the recording.
     </ParamField>
   </Expandable>
 </ParamField>
 
 ```javascript
-await testdriver.provision.dashcam({
-  title: 'Login Flow Test',
-  logPath: '/tmp/my-app.log',
-  logName: 'Application Log',
-  webLogs: true,
-});
+await testdriver.provision.dashcam({ title: 'Checkout flow', logPath: '/tmp/my-app.log', logName: 'App log' });
 ```
 
-## Types
+## Complete example
 
-```typescript
-interface ProvisionChromeOptions {
-  url?: string;                    // Default: "http://testdriver-sandbox.vercel.app/"
-  maximized?: boolean;             // Default: true
-  guest?: boolean;                 // Default: false
-}
+```javascript tests/extension.test.mjs
+import { describe, expect, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
 
-interface ProvisionChromeExtensionOptions {
-  extensionPath?: string;          // Local unpacked extension path
-  extensionId?: string;            // Chrome Web Store ID
-  maximized?: boolean;             // Default: true
-}
+describe('Loom extension', () => {
+  it('appears in the extensions menu', async (context) => {
+    const testdriver = TestDriver(context);
 
-interface ProvisionVSCodeOptions {
-  workspace?: string;              // Workspace path
-  extensions?: string[];           // Extension IDs to install
-}
-
-interface ProvisionInstallerOptions {
-  url: string;                     // Download URL (required)
-  filename?: string;               // Override filename
-  appName?: string;                // App name to focus
-  launch?: boolean;                // Default: true
-}
-
-interface ProvisionElectronOptions {
-  appPath: string;                 // Path to Electron app (required)
-  args?: string[];                 // Additional args
-}
-
-interface ProvisionDashcamOptions {
-  logPath?: string;                // Log file path
-  logName?: string;                // Default: "TestDriver Log"
-  webLogs?: boolean;               // Default: true
-  title?: string;                  // Recording title
-}
-```
-
-## Complete Example
-
-```javascript
-import { describe, it, beforeAll, afterAll } from 'vitest';
-import TestDriver from 'testdriverai';
-
-describe('Chrome Extension Test', () => {
-  let testdriver;
-
-  beforeAll(async () => {
-    testdriver = new TestDriver({
-      os: 'linux',
-      resolution: '1920x1080',
-    });
-    
-    await testdriver.ready();
-    
-    // Install extension and open Chrome
     await testdriver.provision.chromeExtension({
-      extensionPath: './my-extension',
+      extensionId: 'liecbddmkiiihnedobmlmillhodjkdmb',
     });
-    
-    // Start Dashcam with custom logs
-    await testdriver.provision.dashcam({
-      title: 'Extension Test',
-      webLogs: true,
-    });
-  });
 
-  afterAll(async () => {
-    await testdriver.disconnect();
-  });
+    await testdriver.find('puzzle-piece extensions icon in the Chrome toolbar').click();
 
-  it('tests the extension popup', async () => {
-    await testdriver.find('extension icon').click();
-    await testdriver.find('popup content').click();
+    const loom = await testdriver.find('Loom in the extensions dropdown');
+    expect(loom.found()).toBe(true);
   });
 });
 ```
+
+## Related
+
+- [Client & connection](/client): create and connect the client
+- [exec()](/exec): run commands in the sandbox, for example to fetch files before provisioning
+- [Dashcam](/dashcam): how runs are recorded
+- [Examples](/examples/installer): complete tests that install and launch apps

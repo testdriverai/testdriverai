@@ -160,7 +160,6 @@ GITHUB_TOKEN=ghp_xxx GITHUB_PR_NUMBER=123 npm run test:sdk
 
 - **Documentation:** [testdriver.ai/docs](https://testdriver.ai/docs)
 - **Issues:** [GitHub Issues](https://github.com/testdriverai/testdriverai/issues)
-- **Discord:** [Join our community](https://discord.gg/testdriver)
 
 ---
 

@@ -1,46 +1,39 @@
 ---
-title: "Assert Test Example"
+title: "Assert that a page loaded"
 sidebarTitle: "Assert"
-description: "Example test that uses assert to verify a page loads."
+description: "Open a login page in Chrome and use assert() to check that it loaded."
 icon: "check-circle"
 mode: "wide"
 ---
 
-## Demo Test Run
+This test opens a login page in Chrome, saves a screenshot, and asserts that the page loaded.
 
-Watch this test execute in a real sandbox environment:
+## Watch it run
 
 {/* assert.test.mjs output */}
 <iframe 
-  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6aac863de8ed0de08e9344b7/replay" 
+  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6b1f371436b0c5fae7faef2d/replay" 
   width="100%" 
   height="390" 
   style={{ border: "1px solid #333", borderRadius: "8px" }}
   allow="fullscreen"
 />
 
-## Source Code
+## The test
 
-```javascript title="assert.test.mjs" {22-24}
-/**
- * TestDriver SDK - Assert Test (Vitest)
- * Converted from: testdriver/acceptance/assert.yaml
- */
-
+```javascript title="assert.test.mjs"
 import { describe, expect, it } from "vitest";
 import { TestDriver } from "testdriverai/vitest/hooks";
 
 describe("Assert Test", () => {
   it("should assert the testdriver login page shows", async (context) => {
-    const testdriver = TestDriver(context, { ip: context.ip || process.env.TD_IP,
-    });
-    
-    // provision.chrome() automatically calls ready() and starts dashcam
+    const testdriver = TestDriver(context);
+
     await testdriver.provision.chrome({
       url: 'http://testdriver-sandbox.vercel.app/login',
     });
 
-    // Take a screenshot
+    // Save a screenshot to .testdriver/screenshots for debugging
     await testdriver.screenshot();
 
     // Assert the TestDriver.ai Sandbox login page is displayed
@@ -50,38 +43,32 @@ describe("Assert Test", () => {
 
     expect(result).toBeTruthy();
   });
-  // it("should assert the testdriver login page shows 2", async (context) => {
-  //   const testdriver = TestDriver(context);
-    
-  //   // provision.chrome() automatically calls ready() and starts dashcam
-  //   await testdriver.provision.chrome({
-  //     url: 'http://testdriver-sandbox.vercel.app/login',
-  //   });
-
-  //   // Assert the TestDriver.ai Sandbox login page is displayed
-  //   const result = await testdriver.assert(
-  //     "the TestDriver.ai Sandbox login page is displayed",
-  //   );
-
-  //   expect(result).toBeTruthy();
-  // });
 });
 ```
 
-## Running This Example
+## How it works
+
+- `provision.chrome({ url })` starts Chrome in the sandbox and opens the URL.
+- `screenshot()` saves the screen to `.testdriver/screenshots/` and returns the file path. Use it to debug failures later.
+- `assert()` asks the AI whether a statement about the screen is true.
+- `assert()` throws when the statement is false, so the test fails at that line.
+- The `expect()` after it makes the check explicit in the test.
+
+## Run it
+
+The test is in the [TestDriver SDK repository](https://github.com/testdriverai/testdriverai/tree/main/examples). Clone it, install dependencies, and run the file:
 
 ```bash
-# Clone the TestDriver repository
 git clone https://github.com/testdriverai/testdriverai
-
-# Install dependencies
 cd testdriverai
 npm install
-
-# Run this specific example
 npx vitest run examples/assert.test.mjs
 ```
 
-<Note>
-  Make sure you have `TD_API_KEY` set in your environment. Get one at [testdriver.ai](https://testdriver.ai).
-</Note>
+The test reads your API key from `TD_API_KEY`. Create a key at [console.testdriver.ai/team/api-keys](https://console.testdriver.ai/team/api-keys). Then set it in your environment or a `.env` file.
+
+## Related
+
+- [assert()](/assert)
+- [screenshot()](/screenshot)
+- [Make assertions](/making-assertions)

@@ -16,50 +16,50 @@
       {
         "group": "Overview",
         "pages": [
-          "/agent",
+          "/quickstart",
           "/what-is-testdriver",
-          {
-            "group": "Quickstart",
-            "icon": "rocket",
-            "pages": [
-              "/quickstart-github",
-              "/quickstart-cli"
-            ]
-          },
           {
             "group": "Examples",
             "icon": "code",
             "pages": [
               "/examples/assert",
-              "/examples/element-not-found",
-              "/examples/findall-coffee-icons",
-              "/examples/hover-image",
-              "/examples/hover-text-with-description",
-              "/examples/hover-text",
-              "/examples/installer",
-              "/examples/launch-vscode-linux",
-              "/examples/parse",
+              "/examples/type",
+              "/examples/click-button",
+              "/examples/click-icon",
+              "/examples/add-to-cart",
               "/examples/press-keys",
-              "/examples/scroll-keyboard",
               "/examples/scroll",
-              "/examples/type"
+              "/examples/navigate-and-scroll",
+              "/examples/findall-coffee-icons",
+              "/examples/element-not-found",
+              "/examples/parse",
+              "/examples/installer",
+              "/examples/launch-vscode-linux"
             ]
           }
+        ]
+      },
+      {
+        "group": "Quickstart",
+        "pages": [
+          "/agent",
+          "/quickstart-claude",
+          "/mcp-setup"
         ]
       },
       {
         "group": "Using TestDriver",
         "pages": [
           "/generating-tests",
+          "/performing-actions",
           "/copilot/running-tests",
           "/debugging-with-screenshots",
           "/caching",
-          "/performing-actions",
           "/copilot/auto-healing"
         ]
       },
       {
-        "group": "Building & Maintaining Tests",
+        "group": "Building & maintaining tests",
         "pages": [
           "/quickstart-manual",
           {
@@ -113,7 +113,6 @@
             "group": "Integrations",
             "icon": "plug",
             "pages": [
-              "/github",
               "/ci-cd"
             ]
           },
@@ -121,13 +120,13 @@
             "group": "Deploying",
             "icon": "cloud-arrow-up",
             "pages": [
-              "/hosted",
               {
-                "group": "Self-Hosting",
+                "group": "Self-hosting",
                 "icon": "server",
                 "pages": [
                   "/self-hosted",
-                  "/aws-setup"
+                  "/aws-setup",
+                  "/bring-your-own-machine"
                 ]
               }
             ]
@@ -135,13 +134,14 @@
         ]
       },
       {
-        "group": "Advanced Topics",
+        "group": "Advanced topics",
         "pages": [
           "/variables",
           "/secrets",
           "/reusable-code",
           "/cache",
           "/customizing-devices",
+          "/quickstart-vscode",
           "/guide/best-practices-polling"
         ]
       }
@@ -155,14 +155,14 @@
   "navbar": {
     "links": [
       {
-        "label": "Join Discord",
-        "icon": "discord",
-        "href": "https://discord.com/invite/cWDFW8DzPm"
+        "label": "Book a Demo",
+        "icon": "calendar",
+        "href": "https://testdriver.ai/enterprise/"
       },
       {
         "icon": "gauge-high",
         "label": "Dashboard",
-        "href": "https://console-canary.testdriver.ai"
+        "href": "https://console.testdriver.ai"
       }
     ]
   },
@@ -170,18 +170,21 @@
     "socials": {
       "x": "https://x.com/testdriverai",
       "github": "https://github.com/testdriverai",
-      "discord": "https://discord.com/invite/cWDFW8DzPm",
       "youtube": "https://www.youtube.com/@testdriverai"
     }
   },
   "redirects": [
     {
       "source": "/",
-      "destination": "/quickstart-github"
+      "destination": "/quickstart"
     },
     {
       "source": "/quickstart-ai-setup",
-      "destination": "/quickstart-cli"
+      "destination": "/mcp-setup"
+    },
+    {
+      "source": "/quickstart-cli",
+      "destination": "/mcp-setup"
     },
     {
       "source": "/v7/ai",
@@ -542,6 +545,62 @@
     {
       "source": "/v7/:slug*",
       "destination": "/:slug*"
+    },
+    {
+      "source": "/examples/hover-image",
+      "destination": "/examples/click-icon"
+    },
+    {
+      "source": "/examples/hover-text",
+      "destination": "/examples/click-button"
+    },
+    {
+      "source": "/examples/hover-text-with-description",
+      "destination": "/examples/add-to-cart"
+    },
+    {
+      "source": "/examples/scroll-keyboard",
+      "destination": "/examples/navigate-and-scroll"
+    },
+    {
+      "source": "/examples/ai",
+      "destination": "/generating-tests"
+    },
+    {
+      "source": "/examples/captcha-api",
+      "destination": "/captcha"
+    },
+    {
+      "source": "/examples/chrome-extension",
+      "destination": "/provision"
+    },
+    {
+      "source": "/examples/drag-and-drop",
+      "destination": "/mouse-down"
+    },
+    {
+      "source": "/examples/formatted-logging",
+      "destination": "/dashcam"
+    },
+    {
+      "source": "/examples/match-image",
+      "destination": "/find"
+    },
+    {
+      "source": "/examples/scroll-until-text",
+      "destination": "/scroll"
+    },
+    {
+      "source": "/claude-mcp-plugin",
+      "destination": "/quickstart-claude"
+    },
+    {
+      "source": "/github",
+      "destination": "/quickstart-github"
+    },
+    {
+      "source": "/elements",
+      "destination": "/find"
     }
   ],
   "integrations": {
@@ -549,7 +608,8 @@
       "key": "oh4PK60u4Qvm2DKIjxfhxd0KCdRbQsQE"
     },
     "posthog": {
-      "apiKey": "phc_ovOQ2HFpqFwPVqaxE5plJmI9buPMsz024FB2iajItqn"
+      "apiKey": "phc_ovOQ2HFpqFwPVqaxE5plJmI9buPMsz024FB2iajItqn",
+      "apiHost": "https://d.testdriver.ai"
     }
   }
 }

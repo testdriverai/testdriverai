@@ -1,8 +1,6 @@
 /**
- * TestDriver SDK - Scroll Test (Vitest)
- * Converted from: testdriver/acceptance/scroll.yaml
- * 
- * UPDATED: Now using chrome preset for automatic setup
+ * Opens a page, scrolls down, and asserts that the heading has scrolled
+ * out of view.
  */
 
 import { describe, expect, it } from "vitest";
@@ -14,8 +12,7 @@ describe("Scroll Test", () => {
     const testdriver = TestDriver(context, { ...getDefaults(context), headless: true });
     await testdriver.provision.chrome({ url: 'https://www.webhamster.com/' });
 
-
-    // Wait for page to load and click heading
+    // Click the page so it has focus before scrolling
     const heading = await testdriver.find(
       "The Hamster Dance, large heading at top of page",
     );

@@ -215,7 +215,11 @@ export type KeyboardKey =
   | "command"
   | "option"
   | "optionleft"
-  | "optionright";
+  | "optionright"
+  /** Command on a Mac sandbox, Ctrl on Linux and Windows. */
+  | "cmdorctrl"
+  /** Option on a Mac sandbox, Alt on Linux and Windows. */
+  | "altoroption";
 
 export interface TestDriverOptions {
   /** API endpoint URL (default depends on release channel: latest → 'https://api.testdriver.ai') */
@@ -223,7 +227,7 @@ export interface TestDriverOptions {
   /** Sandbox resolution (default: '1366x768') */
   resolution?: string;
   /** Operating system for the sandbox (default: 'linux') */
-  os?: "windows" | "linux";
+  os?: "windows" | "linux" | "mac";
   /** Enable analytics tracking (default: true) */
   analytics?: boolean;
   /** Enable console logging output (default: true) */
@@ -275,12 +279,16 @@ export interface TestDriverOptions {
   sandboxInstance?: string;
   /** E2B template ID to use when creating the sandbox (e.g., 'my-template-id') */
   e2bTemplateId?: string;
+  /** Run on one of your team's own runners (`npx @testdriverai/runner` with TD_API_KEY set, e.g. local VMs) instead of a cloud sandbox. Waits for a free runner of the requested `os`. Default: `TD_POOL=true` */
+  pool?: boolean;
   /** Cache key for element finding operations. If provided, enables caching tied to this key */
   cacheKey?: string;
   /** Reconnect to the last used sandbox instead of creating a new one. When true, provision methods (chrome, vscode, installer, etc.) will be skipped since the application is already running. Looks up the sandbox id from `.testdriver/last-sandbox` if `sandboxId` is not also provided. */
   reconnect?: boolean;
   /** Explicit sandbox id to reconnect to. Implies `newSandbox: false` unless explicitly overridden. */
   sandboxId?: string;
+  /** Keep the sandbox running for this many milliseconds after disconnect, so you can reconnect to it (default: 60000). Capped at 30 minutes. 0 uses the default; there is no immediate-termination value. */
+  keepAlive?: number;
   /** Enable/disable Dashcam video recording (default: true) */
   dashcam?: boolean;
   /**
@@ -343,8 +351,10 @@ export interface ConnectOptions {
   sandboxInstance?: string;
   /** E2B template ID to use when creating the sandbox (e.g., 'my-template-id') */
   e2bTemplateId?: string;
+  /** Run on one of your team's own runners (`npx @testdriverai/runner` with TD_API_KEY set, e.g. local VMs) instead of a cloud sandbox. Waits for a free runner of the requested `os`. Default: `TD_POOL=true` */
+  pool?: boolean;
   /** Operating system for the sandbox (default: 'linux') */
-  os?: "windows" | "linux";
+  os?: "windows" | "linux" | "mac";
   /**
    * Preview mode for live test visualization (default: "browser")
    * - "browser": Opens debugger in default browser
@@ -359,7 +369,7 @@ export interface ConnectOptions {
   headless?: boolean;
   /** Reuse recent connection if available (default: true) */
   reuseConnection?: boolean;
-  /** Keep sandbox alive for specified milliseconds after disconnect (default: 60000). Set to 0 to terminate immediately on disconnect. */
+  /** Keep the sandbox running for this many milliseconds after disconnect, so you can reconnect to it (default: 60000). Capped at 30 minutes. 0 uses the default; there is no immediate-termination value. */
   keepAlive?: number;
 }
 
@@ -433,8 +443,8 @@ export interface ParsedElement {
   type: string;
   /** Text content or description */
   content: string;
-  /** Interactivity level (e.g. "clickable", "non-interactive") */
-  interactivity: string;
+  /** Whether the element appears to be clickable */
+  interactivity: boolean;
   /** Bounding box in pixel coordinates */
   bbox: ParsedElementBBox;
   /** Bounding box as {left, top, width, height} */
@@ -903,7 +913,7 @@ export interface ProvisionInstallerOptions {
   filename?: string;
   /** Application name to focus after install */
   appName?: string;
-  /** Whether to launch the app after installation (default: true) */
+  /** Whether to launch the app after installation (default: true). For a .deb on Linux this starts the app from its .desktop entry, then focuses appName. A downloaded .sh script only runs when this is true. Elsewhere it only focuses appName. */
   launch?: boolean;
 }
 
@@ -1060,7 +1070,7 @@ export default class TestDriverSDK {
    */
   getLastSandboxId(): {
     sandboxId: string;
-    os?: "windows" | "linux";
+    os?: "windows" | "linux" | "mac";
     e2bTemplateId?: string | null;
     createdAt?: number;
   } | null;
@@ -1414,7 +1424,7 @@ export default class TestDriverSDK {
    * @example
    * // Find clickable elements
    * const result = await testdriver.parse();
-   * const clickable = result.elements.filter(e => e.interactivity === 'clickable');
+   * const clickable = result.elements.filter(e => e.interactivity);
    *
    * @example
    * // Find text content

@@ -23,6 +23,8 @@ import * as Sentry from "@sentry/node";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { instrument } from "@posthog/mcp";
+import { PostHog } from "posthog-node";
 import { fileURLToPath, pathToFileURL } from "url";
 import { z } from "zod";
 
@@ -30,6 +32,8 @@ import * as core from "./core/actions.js";
 import { NoActiveSessionError, type ActionResult } from "./core/actions.js";
 import { resolveE2bTemplateId, resolveOs } from "./env-utils.js";
 import { authenticate, authorizationServerMetadata, authorizeRedirectUrl, isOAuthEnabled, protectedResourceMetadata, wwwAuthenticate } from "./http-auth.js";
+import { planNeedsUpgrade, upgradeRequiredMessage, upgradeUrl } from "./plan-gate.js";
+import { applyBrandToServer, brand, brandCode, rebrandText } from "./brand.js";
 import { SessionStartInputSchema, type SessionStartInput } from "./provision-types.js";
 import { type SessionState } from "./session.js";
 
@@ -133,6 +137,30 @@ if (isSentryEnabled()) {
       return event;
     },
   });
+}
+
+// =============================================================================
+// PostHog MCP Analytics
+// =============================================================================
+
+// Public project write key (project 106760, us.posthog.com). Same value ships in
+// the browser bundle (web/src/main.js) and api/api/services/posthog.js. Only
+// phc_ project keys can write events; anything else falls back to the built-in.
+const POSTHOG_PROJECT_KEY = process.env.POSTHOG_API_KEY?.startsWith("phc_")
+  ? process.env.POSTHOG_API_KEY
+  : "phc_ovOQ2HFpqFwPVqaxE5plJmI9buPMsz024FB2iajItqn";
+
+// One client for the process (docs: create at module scope, not per request).
+// Gated by the same TD_TELEMETRY switch as Sentry.
+const posthog = isSentryEnabled()
+  ? new PostHog(POSTHOG_PROJECT_KEY, {
+      host: process.env.POSTHOG_HOST || "https://us.i.posthog.com",
+    })
+  : null;
+
+async function flushPostHog() {
+  if (!posthog) return;
+  await posthog.shutdown().catch(() => {});
 }
 
 function captureException(error: Error, context: { tags?: Record<string, string>; extra?: Record<string, unknown> } = {}) {
@@ -299,6 +327,53 @@ function getStoredImage(id: string): StoredImage | undefined {
   return imageStoreState().images.get(id);
 }
 
+/**
+ * `_meta` key carrying the image inline in a tool result, for the MCP App.
+ *
+ * The app used to get every image with a follow-up `resources/read` against the
+ * per-connection store above. That second round trip is fragile on hosted
+ * clients: when it fails the app has nothing to show and the preview collapses.
+ * Sending the bytes with the result removes the round trip. `_meta` is passed
+ * through to the app but, unlike `content`/`structuredContent`, is not shown to
+ * the model, so the base64 stays out of the agent's context. The resource URI
+ * is still set as a fallback (and for `check`'s `referenceImageUri`).
+ */
+const INLINE_IMAGE_META_KEY = "testdriver/image";
+
+/** Above this (base64 chars) the image is left to the resource fallback, so one
+ *  huge frame can't push a tool result past a host's size limit. */
+const MAX_INLINE_IMAGE_BASE64 = 2_000_000;
+
+function inlineImageMeta(base64: string | undefined): CallToolResult["_meta"] | undefined {
+  if (!base64) return undefined;
+  if (base64.length > MAX_INLINE_IMAGE_BASE64) {
+    logger.debug("inlineImageMeta: Image too large to inline, relying on resource URI", { length: base64.length });
+    return undefined;
+  }
+  return { [INLINE_IMAGE_META_KEY]: { mimeType: "image/png", data: base64 } };
+}
+
+/**
+ * Store a result's images and record their resource URIs on `data`. Returns the
+ * base64 of the image the app displays (full screenshot wins over the crop,
+ * matching the app's own preference) so the caller can inline it.
+ */
+function attachImages(data: Record<string, unknown>, images: ActionResult["images"]): string | undefined {
+  let screenshot: string | undefined;
+  let cropped: string | undefined;
+  for (const img of images ?? []) {
+    const uri = storeImage(img.base64, img.kind);
+    if (img.kind === "cropped") {
+      data.croppedImageResourceUri = uri;
+      cropped = img.base64;
+    } else {
+      data.screenshotResourceUri = uri;
+      screenshot = img.base64;
+    }
+  }
+  return screenshot ?? cropped;
+}
+
 /** Diagnostics for the active connection's image store (used in debug logs). */
 function imageStoreDiagnostics(): { imageStoreSize: number; availableKeys: string[] } {
   const images = imageStoreState().images;
@@ -351,12 +426,8 @@ function noSessionResult(err: NoActiveSessionError): CallToolResult {
  */
 function resultToMcp(r: ActionResult): CallToolResult {
   const data: Record<string, unknown> = { ...r.data };
-  for (const img of r.images ?? []) {
-    const uri = storeImage(img.base64, img.kind);
-    if (img.kind === "cropped") data.croppedImageResourceUri = uri;
-    else data.screenshotResourceUri = uri;
-  }
-  return createToolResult(r.ok, r.text, data, r.code);
+  const image = attachImages(data, r.images);
+  return createToolResult(r.ok, r.text, data, r.code, image);
 }
 
 // =============================================================================
@@ -507,10 +578,13 @@ function createToolResult(
   success: boolean,
   textContent: string,
   structuredData: Record<string, unknown>,
-  generatedCode?: string
+  generatedCode?: string,
+  inlineImageBase64?: string
 ): CallToolResult {
   // Build text content - append generated code if provided with directive instructions
   let fullText = textContent;
+  if (!brand.codegen) generatedCode = undefined;
+  if (generatedCode) generatedCode = brandCode(generatedCode);
   if (generatedCode && success) {
     // Get the test file from the current session
     const session = core.getCurrentSession();
@@ -519,7 +593,8 @@ function createToolResult(
     if (testFile) {
       fullText += `\n\n⚠️ ACTION REQUIRED: Append this code to ${testFile}:\n\`\`\`javascript\n${generatedCode}\n\`\`\``;
     } else {
-      fullText += `\n\n⚠️ ACTION REQUIRED: Append this code to the test file:\n\`\`\`javascript\n${generatedCode}\n\`\`\``;
+      // Rebrand only the instruction, never the generated code itself.
+      fullText += `\n\n⚠️ ACTION REQUIRED: Append this code to ${rebrandText("the test file")}:\n\`\`\`javascript\n${generatedCode}\n\`\`\``;
     }
   }
   
@@ -545,6 +620,7 @@ function createToolResult(
       generatedCode: generatedCode && success ? generatedCode : undefined,
       testFile: session?.testFile || undefined,
     },
+    _meta: inlineImageMeta(inlineImageBase64),
   };
 }
 
@@ -564,18 +640,25 @@ function createToolResult(
  * copy of the registration code serves every connection correctly.
  */
 function buildServer(): McpServer {
-  // Create MCP server wrapped with Sentry for automatic tracing
-  const server = isSentryEnabled()
-    ? Sentry.wrapMcpServerWithSentry(
-        new McpServer({
-          name: "testdriver",
-          version: version,
-        })
-      )
-    : new McpServer({
-        name: "testdriver",
-        version: version,
-      });
+  const baseServer = new McpServer(
+    { name: brand.serverName, version: version },
+    brand.instructions ? { instructions: brand.instructions } : undefined,
+  );
+
+  // PostHog MCP analytics: proxies _registeredTools, so tools registered below
+  // are captured as $mcp_tool_call events. Instrument the raw server before the
+  // Sentry proxy wraps it.
+  if (posthog) {
+    instrument(baseServer, posthog, {
+      logger: (msg) => logger.debug(`posthog-mcp: ${msg}`),
+    });
+  }
+
+  // Wrap with Sentry for automatic tracing
+  // TD_MCP_BRAND: hide, rename and rewrite tools for the brand (see brand.ts).
+  const server = applyBrandToServer(
+    isSentryEnabled() ? Sentry.wrapMcpServerWithSentry(baseServer) : baseServer,
+  );
 
   // =============================================================================
   // Register UI Resource
@@ -585,7 +668,7 @@ function buildServer(): McpServer {
   server,
   RESOURCE_URI,
   RESOURCE_URI,
-  { mimeType: RESOURCE_MIME_TYPE, description: "TestDriver Screenshot Viewer UI" },
+  { mimeType: RESOURCE_MIME_TYPE, description: rebrandText("TestDriver Screenshot Viewer UI") },
   async (): Promise<ReadResourceResult> => {
     const htmlPath = path.join(DIST_DIR, "mcp-app.html");
     
@@ -605,7 +688,7 @@ server.registerResource(
   "Screenshot",
   new ResourceTemplate(`${SCREENSHOT_RESOURCE_BASE}/{imageId}`, { list: undefined }),
   {
-    description: "Screenshot from TestDriver session served as base64 blob",
+    description: rebrandText("Screenshot from TestDriver session served as base64 blob"),
     mimeType: "image/png",
   },
   async (uri: URL, variables: Variables): Promise<ReadResourceResult> => {
@@ -672,6 +755,7 @@ registerAppTool(
   "session_start",
   {
     title: "Session Start",
+    annotations: { title: "Session Start", readOnlyHint: false, destructiveHint: true },
     description: `Start a new TestDriver session and provision a sandbox with browser or app.
 
 ⚠️ IMPORTANT - Test File Parameter:
@@ -701,6 +785,19 @@ Debug mode (connect to existing sandbox):
   async (params: SessionStartInput, extra: ToolExtra): Promise<CallToolResult> => {
     const startTime = Date.now();
     const progress = makeProgressReporter(extra);
+
+    // Hosted connector paywall: a free team can sign in and connect, but meets
+    // the upgrade wall here instead of getting a sandbox (see plan-gate.ts).
+    // `plan` is only set by the OAuth transport, so stdio is never gated.
+    const sessionPlan = core.getAdapterState().plan as string | null | undefined;
+    if (planNeedsUpgrade(sessionPlan)) {
+      logger.info("session_start: Blocked, team is on the free plan");
+      return createToolResult(false, upgradeRequiredMessage(), {
+        action: "session_start",
+        error: "UPGRADE_REQUIRED",
+        upgradeUrl: upgradeUrl(),
+      });
+    }
 
     // Resolve OS with priority: explicit param > TD_OS env var > "linux" default
     // This mirrors the behavior of the Vitest hooks (hooks.mjs) which also reads TD_OS
@@ -769,11 +866,7 @@ Debug mode (connect to existing sandbox):
       // Reproduce the server's exact success output (text + data) which differs
       // from the core's neutral text. Images are mapped to resource URIs.
       const data: Record<string, unknown> = { ...result.data, duration };
-      for (const img of result.images ?? []) {
-        const uri = storeImage(img.base64, img.kind);
-        if (img.kind === "cropped") data.croppedImageResourceUri = uri;
-        else data.screenshotResourceUri = uri;
-      }
+      const image = attachImages(data, result.images);
 
       if (result.data.debugMode) {
         // Debug (existing-sandbox) success text — preserve original wording.
@@ -783,7 +876,7 @@ Sandbox: ${result.data.sandboxId}
 Expires in: ${Math.round(params.keepAlive / 1000)}s
 
 You are now connected to the sandbox in its current state. Use find, click, type, etc. to interact.`;
-        return createToolResult(true, text, data, result.code);
+        return createToolResult(true, text, data, result.code, image);
       }
 
       // Normal provisioning success — append the EXACT dependency guidance block.
@@ -800,7 +893,7 @@ IMPORTANT - If creating a new test project, use these EXACT dependencies in pack
     "test": "vitest"
   }
 }`;
-      return createToolResult(true, text, data, result.code);
+      return createToolResult(true, text, data, result.code, image);
     } catch (error) {
       // On client cancellation, tear down the half-provisioned session so we
       // don't leak a connected sandbox. The underlying SDK call may still be
@@ -825,6 +918,7 @@ IMPORTANT - If creating a new test project, use these EXACT dependencies in pack
 server.registerTool(
   "session_status",
   {
+    annotations: { title: "Session Status", readOnlyHint: true },
     description: "Check the current session status and time remaining",
     inputSchema: z.object({}),
   },
@@ -849,6 +943,7 @@ server.registerTool(
 server.registerTool(
   "session_extend",
   {
+    annotations: { title: "Session Extend", readOnlyHint: false, destructiveHint: false },
     description: "Extend the session keepAlive time",
     inputSchema: z.object({
       additionalMs: z.number().default(60000).describe("Additional time in ms"),
@@ -884,6 +979,7 @@ registerAppTool(
   "find",
   {
     title: "Find Element",
+    annotations: { title: "Find Element", readOnlyHint: true },
     description: "Find an element on screen by natural language description",
     inputSchema: z.object({
       description: z.string().describe("Natural language description of the element"),
@@ -930,6 +1026,7 @@ registerAppTool(
   "findall",
   {
     title: "Find All Elements",
+    annotations: { title: "Find All Elements", readOnlyHint: true },
     description: "Find all elements on screen matching a natural language description. Returns an array of element references.",
     inputSchema: z.object({
       description: z.string().describe("Natural language description of the elements to find"),
@@ -976,6 +1073,7 @@ registerAppTool(
   "click",
   {
     title: "Click Element",
+    annotations: { title: "Click Element", readOnlyHint: false, destructiveHint: true },
     description: "Click on a previously found element. Use 'find' first to locate the element.",
     inputSchema: z.object({
       elementRef: z.string().describe("Reference to previously found element (required). Get this from a 'find' call."),
@@ -1013,6 +1111,7 @@ registerAppTool(
   "hover",
   {
     title: "Hover Element",
+    annotations: { title: "Hover Element", readOnlyHint: true },
     description: "Hover over a previously found element. Use 'find' first to locate the element.",
     inputSchema: z.object({
       elementRef: z.string().describe("Reference to previously found element (required). Get this from a 'find' call."),
@@ -1047,6 +1146,7 @@ registerAppTool(
 server.registerTool(
   "wait",
   {
+    annotations: { title: "Wait", readOnlyHint: true },
     description: "Wait for a specified amount of time",
     inputSchema: z.object({
       timeout: z.number().default(3000).describe("Time to wait in milliseconds (default: 3000)"),
@@ -1080,6 +1180,7 @@ server.registerTool(
 server.registerTool(
   "focus_application",
   {
+    annotations: { title: "Focus Application", readOnlyHint: false, destructiveHint: true },
     description: "Bring an application window to the foreground",
     inputSchema: z.object({
       name: z.string().describe("Name of the application to focus (e.g., 'Google Chrome', 'Visual Studio Code')"),
@@ -1115,6 +1216,7 @@ registerAppTool(
   "find_and_click",
   {
     title: "Find and Click",
+    annotations: { title: "Find and Click", readOnlyHint: false, destructiveHint: true },
     description: "Find an element and click it in one action",
     inputSchema: z.object({
       description: z.string().describe("Natural language description of element"),
@@ -1159,6 +1261,7 @@ registerAppTool(
 server.registerTool(
   "type",
   {
+    annotations: { title: "Type Text", readOnlyHint: false, destructiveHint: true },
     description: "Type text into the currently focused field",
     inputSchema: z.object({
       text: z.string().describe("Text to type"),
@@ -1194,6 +1297,7 @@ server.registerTool(
 server.registerTool(
   "press_keys",
   {
+    annotations: { title: "Press Keys", readOnlyHint: false, destructiveHint: true },
     description: "Press keyboard keys or shortcuts",
     inputSchema: z.object({
       keys: z.array(z.string()).describe("Array of keys to press (e.g., ['ctrl', 'a'])"),
@@ -1227,6 +1331,7 @@ server.registerTool(
 server.registerTool(
   "scroll",
   {
+    annotations: { title: "Scroll", readOnlyHint: false, destructiveHint: true },
     description: "Scroll the page or element",
     inputSchema: z.object({
       direction: z.enum(["up", "down", "left", "right"]).default("down"),
@@ -1261,6 +1366,7 @@ server.registerTool(
 server.registerTool(
   "assert",
   {
+    annotations: { title: "Assert", readOnlyHint: true },
     description: `Make an AI-powered assertion about the current screen state. GENERATES CODE for the test file.
 
 Use this when you want a verification step recorded in the generated test. This will add code like:
@@ -1302,6 +1408,7 @@ registerAppTool(
   "check",
   {
     title: "Check Screen State",
+    annotations: { title: "Check Screen State", readOnlyHint: true },
     description: `👁️ THIS IS HOW YOU SEE THE SCREEN. Use this tool whenever you need to understand what's currently displayed.
 
 This tool captures a screenshot and returns AI analysis to YOU. Use it to:
@@ -1398,6 +1505,7 @@ You can optionally provide a reference image URI to compare against a previous s
 server.registerTool(
   "exec",
   {
+    annotations: { title: "Execute Command", readOnlyHint: false, destructiveHint: true },
     description: "Execute shell or PowerShell commands in the sandbox",
     inputSchema: z.object({
       language: z.enum(["sh", "pwsh"]).default("sh"),
@@ -1459,6 +1567,7 @@ function parseScreenshotFilename(filename: string): ParsedScreenshotInfo {
 server.registerTool(
   "list_local_screenshots",
   {
+    annotations: { title: "List Local Screenshots", readOnlyHint: true },
     description: `List and filter screenshots saved in the .testdriver directory.
 
 Screenshots from auto-screenshot feature use the format: <seq>-<action>-<phase>-L<line>-<description>.png
@@ -1691,6 +1800,7 @@ registerAppTool(
   "view_local_screenshot",
   {
     title: "View Local Screenshot",
+    annotations: { title: "View Local Screenshot", readOnlyHint: true },
     description: `View a screenshot from the .testdriver directory.
 
 Use 'list_local_screenshots' first to see available screenshots, then use this tool to view one.
@@ -1767,6 +1877,7 @@ Useful for:
           screenshotResourceUri,
           duration 
         },
+        _meta: inlineImageMeta(imageBase64),
       };
     } catch (error) {
       logger.error("view_local_screenshot: Failed", { error: String(error), path: params.path });
@@ -1784,6 +1895,7 @@ registerAppTool(
   "screenshot",
   {
     title: "Screenshot",
+    annotations: { title: "Screenshot", readOnlyHint: true },
     description: `Display a screenshot to the user. This tool does NOT return the image to you (the AI).
 
 ⚠️ IMPORTANT: Do NOT use this tool to understand the screen state. The screenshot is ONLY displayed to the human user - you will NOT receive the image or any analysis.
@@ -1804,19 +1916,21 @@ Only use 'screenshot' when you explicitly want to show something to the human us
     try {
       const result = await core.screenshot();
 
-      // Store the captured image as a resource URI (kept OUT of AI context — the
-      // MCP app fetches it via resources/read). Preserve the original user-facing
-      // text rather than the core's neutral text.
+      // The image goes to the MCP app only (inline in `_meta`, with a resource
+      // URI as fallback) and stays OUT of AI context. Preserve the original
+      // user-facing text rather than the core's neutral text.
       const data: Record<string, unknown> = { action: "screenshot" };
+      let image: string | undefined;
       for (const img of result.images ?? []) {
         data.screenshotResourceUri = storeImage(img.base64, "screenshot");
+        image = img.base64;
       }
 
       const duration = Date.now() - startTime;
       data.duration = duration;
       logger.info("screenshot: Completed", { duration, hasImage: (result.images?.length ?? 0) > 0 });
 
-      return createToolResult(true, "Screenshot captured and displayed to user", data);
+      return createToolResult(true, "Screenshot captured and displayed to user", data, undefined, image);
     } catch (error) {
       if (error instanceof NoActiveSessionError) {
         logger.warn("screenshot: No active session");
@@ -1832,6 +1946,7 @@ Only use 'screenshot' when you explicitly want to show something to the human us
 server.registerTool(
   "init",
   {
+    annotations: { title: "Initialize Project", readOnlyHint: false, destructiveHint: true },
     description: `Initialize a new TestDriver project with Vitest SDK examples.
 
 This creates:
@@ -1927,6 +2042,7 @@ Learn more at https://docs.testdriver.ai/v7/getting-started/
 server.registerTool(
   "list_test_runs",
   {
+    annotations: { title: "List Test Runs", readOnlyHint: true },
     description: "List recent TestDriver test runs for the current team.",
     inputSchema: z.object({
       page: z.number().optional().describe("Page number (1-indexed)"),
@@ -1953,6 +2069,7 @@ server.registerTool(
 server.registerTool(
   "get_test_run_detail",
   {
+    annotations: { title: "Get Test Run Detail", readOnlyHint: true },
     description: "Get details for a single TestDriver test run, including its test cases.",
     inputSchema: z.object({
       id: z.string().describe("The test run id"),
@@ -2059,9 +2176,17 @@ function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
 /**
  * Exchange a verified Auth0 access token for the caller's native TestDriver team
  * API key via the backend, so each hosted session provisions under the right
- * team and quota. Returns null if the exchange fails (caller falls back / errors).
+ * team and quota. On failure, returns the backend's error so the caller can
+ * surface the real reason (invalid token vs genuinely no team) instead of a
+ * catch-all `no_team`.
  */
-async function exchangeOAuthTokenForApiKey(token: string): Promise<string | null> {
+type ExchangeResult =
+  // `plan` is undefined when the backend sent no identity, null when the team
+  // has no plan set yet (a brand-new signup, which is on free).
+  | { ok: true; apiKey: string; plan: string | null | undefined }
+  | { ok: false; status: number; error: string; description: string };
+
+async function exchangeOAuthTokenForApiKey(token: string): Promise<ExchangeResult> {
   const apiRoot = process.env.TD_API_ROOT || "https://api.testdriver.ai";
   try {
     const resp = await fetch(`${apiRoot.replace(/\/$/, "")}/auth/exchange-oauth-token`, {
@@ -2069,18 +2194,36 @@ async function exchangeOAuthTokenForApiKey(token: string): Promise<string | null
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${token}`,
+        // Lets the API create a first-time fullscreen.dev account as a
+        // fullscreen team (no free access) instead of answering no_team.
+        "x-td-brand": brand.id,
       },
-      body: JSON.stringify({}),
+      // The backend reads `token` as a required body input (Sails machine
+      // input), not from the Authorization header — omitting it 400s and was
+      // being surfaced as a misleading `no_team`.
+      body: JSON.stringify({ token }),
     });
     if (!resp.ok) {
-      logger.warn("http: exchange-oauth-token failed", { status: resp.status });
-      return null;
+      let error = "exchange_failed";
+      let description = `Token exchange failed (HTTP ${resp.status})`;
+      try {
+        const body = (await resp.json()) as { error?: string; message?: string; error_description?: string };
+        if (body.error) error = body.error;
+        if (body.message || body.error_description) description = body.message || body.error_description || description;
+      } catch {
+        // non-JSON error body; keep the generic description
+      }
+      logger.warn("http: exchange-oauth-token failed", { status: resp.status, error, description });
+      return { ok: false, status: resp.status, error, description };
     }
-    const data = (await resp.json()) as { apiKey?: string };
-    return data.apiKey || null;
+    const data = (await resp.json()) as { apiKey?: string; identity?: { plan?: string | null } };
+    if (!data.apiKey) {
+      return { ok: false, status: 403, error: "no_team", description: "No TestDriver team is linked to this account" };
+    }
+    return { ok: true, apiKey: data.apiKey, plan: data.identity ? data.identity.plan ?? null : undefined };
   } catch (error) {
     logger.error("http: exchange-oauth-token error", { error: String(error) });
-    return null;
+    return { ok: false, status: 502, error: "exchange_unreachable", description: "Could not reach the TestDriver API to exchange the token" };
   }
 }
 
@@ -2168,6 +2311,7 @@ async function startHttpServer() {
       // disabled this is a no-op so local/trusted-network usage is unchanged.
       let resolvedApiKey: string | null = null;
       let resolvedToken: string | null = null;
+      let resolvedPlan: string | null | undefined;
       if (isOAuthEnabled()) {
         const auth = await authenticate(req);
         if (!auth.ok) {
@@ -2179,12 +2323,14 @@ async function startHttpServer() {
           return;
         }
         resolvedToken = auth.token;
-        resolvedApiKey = await exchangeOAuthTokenForApiKey(auth.token);
-        if (!resolvedApiKey) {
-          res.writeHead(403, { "content-type": "application/json" });
-          res.end(JSON.stringify({ error: "no_team", error_description: "No TestDriver team is linked to this account" }));
+        const exchange = await exchangeOAuthTokenForApiKey(auth.token);
+        if (!exchange.ok) {
+          res.writeHead(exchange.status, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: exchange.error, error_description: exchange.description }));
           return;
         }
+        resolvedApiKey = exchange.apiKey;
+        resolvedPlan = exchange.plan;
       }
 
       const sessionId = req.headers["mcp-session-id"];
@@ -2195,6 +2341,12 @@ async function startHttpServer() {
       const body = req.method === "POST" ? await readJsonBody(req) : undefined;
 
       let connection: HttpConnection | undefined = sid ? connections.get(sid) : undefined;
+
+      // Refresh the plan on every request, so a team that upgrades mid-session
+      // gets past the session_start paywall without reconnecting.
+      if (connection && isOAuthEnabled()) {
+        connection.ctx.adapter.plan = resolvedPlan;
+      }
 
       // A brand-new session: only an `initialize` request may create one.
       if (!connection) {
@@ -2231,6 +2383,9 @@ async function startHttpServer() {
         // the authenticated user.
         if (resolvedToken) {
           ctx.adapter.oauthToken = resolvedToken;
+        }
+        if (isOAuthEnabled()) {
+          ctx.adapter.plan = resolvedPlan;
         }
         const mcpServer = buildServer();
         const transport = new StreamableHTTPServerTransport({
@@ -2294,6 +2449,7 @@ async function startHttpServer() {
       await conn.transport.close().catch(() => {});
     }
     connections.clear();
+    await flushPostHog();
     await flushSentry();
     process.exit(0);
   };
@@ -2332,6 +2488,7 @@ async function main() {
   // Handle graceful shutdown
   const shutdown = async () => {
     logger.info("Shutting down MCP Server");
+    await flushPostHog();
     await flushSentry();
     process.exit(0);
   };
@@ -2343,6 +2500,7 @@ async function main() {
 main().catch(async (error) => {
   logger.error("Server failed to start", { error: String(error) });
   captureException(error as Error, { tags: { phase: "startup" } });
+  await flushPostHog();
   await flushSentry();
   process.exit(1);
 });

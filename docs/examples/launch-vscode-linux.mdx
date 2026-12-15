@@ -1,27 +1,27 @@
 ---
-title: "Launching VS Code Test Example"
+title: "Launch VS Code"
 sidebarTitle: "Launch VS Code"
-description: "Example test demonstrating how to launch VS Code and install extensions on Linux."
-icon: "play"
+description: "Launch VS Code in a Linux sandbox and check that its window opens."
+icon: "code"
 mode: "wide"
 ---
 
-## Demo Test Run
+This test launches VS Code with `provision.vscode()` and waits for its window to appear.
 
-Watch this test execute in a real sandbox environment:
+## Watch it run
 
 {/* launch-vscode-linux.test.mjs output */}
 <iframe 
-  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6aac862a6cace1c93ae7bc28/replay" 
+  src="https://api-test.testdriver.ai/api/v1/testdriver/testcase/6b1f37140272171d45271527/replay" 
   width="100%" 
   height="390" 
   style={{ border: "1px solid #333", borderRadius: "8px" }}
   allow="fullscreen"
 />
 
-## Source Code
+## The test
 
-```javascript title="launch-vscode-linux.test.mjs" {13,27-29}
+```javascript title="launch-vscode-linux.test.mjs"
 import { describe, expect, it } from "vitest";
 import { TestDriver } from "testdriverai/vitest/hooks";
 
@@ -31,12 +31,11 @@ describe("Launch VS Code on Linux", () => {
   it.skipIf(!isLinux)(
     "should launch VS Code on Debian/Ubuntu",
     async (context) => {
-      const testdriver = TestDriver(context, { ip: context.ip || process.env.TD_IP});
-      
-      // provision.vscode() automatically calls ready() and starts dashcam
+      const testdriver = TestDriver(context);
+
       await testdriver.provision.vscode();
 
-      // Wait for VS Code to launch (polls every 5s until found or timeout)
+      // Poll for up to 60 seconds while VS Code starts
       const vsCodeWindow = await testdriver.find(
         "Visual Studio Code window",
         { timeout: 60000 }
@@ -45,53 +44,31 @@ describe("Launch VS Code on Linux", () => {
     },
   );
 
-  // it.skipIf(!isLinux)(
-  //   "should install and use a VS Code extension",
-  //   async (context) => {
-  //     const testdriver = TestDriver(context, { ip: context.ip || process.env.TD_IP});
-      
-  //     // Launch VS Code with the Prettier extension installed
-  //     await testdriver.provision.vscode({
-  //       extensions: ["esbenp.prettier-vscode"],
-  //     });
-
-  //     const vsCodeWindow = await testdriver.find(
-  //       "Visual Studio Code window",
-  //       { timeout: 60000 }
-  //     );
-
-  //     expect(vsCodeWindow.found()).toBeTruthy();
-
-  //     // Open the extensions panel to verify Prettier is installed
-  //     await testdriver.pressKeys(["ctrl", "shift", "x"]);
-      
-  //     // Wait for extensions panel to open
-  //     await new Promise((resolve) => setTimeout(resolve, 2000));
-
-  //     // Assert that Prettier extension is visible in the installed extensions
-  //     const prettierVisible = await testdriver.assert(
-  //       "Prettier extension is visible in the extensions panel or sidebar",
-  //     );
-  //     expect(prettierVisible).toBeTruthy();
-  //   },
-  // );
 });
 ```
 
-## Running This Example
+## How it works
+
+- `provision.vscode()` starts VS Code in the sandbox.
+- `timeout: 60000` makes `find()` keep checking for up to 60 seconds. This gives VS Code time to start.
+- `found()` returns `true` once the window is on screen.
+- `it.skipIf(!isLinux)` skips the test when `TD_OS` is set to `windows`.
+
+## Run it
+
+The test is in the [TestDriver SDK repository](https://github.com/testdriverai/testdriverai/tree/main/examples). Clone it, install dependencies, and run the file:
 
 ```bash
-# Clone the TestDriver repository
 git clone https://github.com/testdriverai/testdriverai
-
-# Install dependencies
 cd testdriverai
 npm install
-
-# Run this specific example
 npx vitest run examples/launch-vscode-linux.test.mjs
 ```
 
-<Note>
-  Make sure you have `TD_API_KEY` set in your environment. Get one at [testdriver.ai](https://testdriver.ai).
-</Note>
+The test reads your API key from `TD_API_KEY`. Create a key at [console.testdriver.ai/team/api-keys](https://console.testdriver.ai/team/api-keys). Then set it in your environment or a `.env` file.
+
+## Related
+
+- [Provision apps](/provision)
+- [find()](/find)
+- [Waiting for elements](/guide/best-practices-polling)

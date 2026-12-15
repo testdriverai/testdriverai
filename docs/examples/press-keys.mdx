@@ -1,38 +1,33 @@
 ---
-title: "Pressing Keys Test Example"
-sidebarTitle: "Pressing Keys"
-description: "Example test demonstrating keyboard shortcuts and key combinations for browser navigation."
+title: "Use keyboard shortcuts"
+sidebarTitle: "Press keys"
+description: "Use pressKeys() to open a tab, open DevTools, and navigate in Chrome."
 icon: "keyboard"
 mode: "wide"
 ---
 
-## Demo Test Run
+This test drives Chrome with keyboard shortcuts to open tabs and DevTools, then types a URL.
 
-Watch this test execute in a real sandbox environment:
+## Watch it run
 
 {/* press-keys.test.mjs output */}
 <iframe 
-  src="https://console-test.testdriver.ai/replay/6aac886a6cace1c93ae7bc67?share=B6RBFQZ989OsFu83Y8jyA&embed=true" 
+  src="https://console-test.testdriver.ai/replay/6b1f376036b0c5fae7faef4c?share=8LTE9rRG80FrXvzwgAyfw&embed=true" 
   width="100%" 
   height="390" 
   style={{ border: "1px solid #333", borderRadius: "8px" }}
   allow="fullscreen"
 />
 
-## Source Code
+## The test
 
-```javascript title="press-keys.test.mjs" {17,24,36}
-/**
- * TestDriver SDK - Press Keys Test (Vitest)
- * Converted from: testdriver/acceptance/press-keys.yaml
- */
-
+```javascript title="press-keys.test.mjs"
 import { describe, expect, it } from "vitest";
 import { TestDriver } from "testdriverai/vitest/hooks";
 
 describe("Press Keys Test", () => {
   it("should create tabs and navigate using keyboard shortcuts", async (context) => {
-    const testdriver = TestDriver(context, { ip: context.ip || process.env.TD_IP, headless: true });
+    const testdriver = TestDriver(context);
     await testdriver.provision.chrome({ url: 'http://testdriver-sandbox.vercel.app/login' });
 
     const signInButton = await testdriver.find(
@@ -41,22 +36,23 @@ describe("Press Keys Test", () => {
     await signInButton.click();
 
     // Open new tab
-    await testdriver.pressKeys(["ctrl", "t"]);
+    await testdriver.pressKeys(["cmdorctrl", "t"]);
 
-    // Poll for "Learn more" to appear
+    // Wait for the new tab page to load
     let imagesLink = await testdriver.find("Images", {timeout: 5000});
 
     expect(imagesLink.found()).toBeTruthy();
 
-    // Open DevTools
-    await testdriver.pressKeys(["ctrl", "shift", "i"]);
+    // Open DevTools: Chrome uses Cmd+Option+I on a Mac, Ctrl+Shift+I elsewhere
+    const isMac = (process.env.TD_OS || "linux") === "mac";
+    await testdriver.pressKeys(isMac ? ["cmdorctrl", "altoroption", "i"] : ["ctrl", "shift", "i"]);
 
-    // Poll for "Elements" to appear
+    // Wait for the DevTools Elements panel
     let elements = await testdriver.find("Elements", {timeout: 5000});
     expect(elements.found()).toBeTruthy();
 
     // Open another tab and navigate
-    await testdriver.pressKeys(["ctrl", "t"]);
+    await testdriver.pressKeys(["cmdorctrl", "t"]);
     await testdriver.type("google.com");
     await testdriver.pressKeys(["enter"]);
 
@@ -67,20 +63,28 @@ describe("Press Keys Test", () => {
 });
 ```
 
-## Running This Example
+## How it works
+
+- `pressKeys()` presses an array of keys together.
+- `['ctrl', 't']` opens a new tab, and `['ctrl', 'shift', 'i']` opens DevTools.
+- After each shortcut, `find()` with a short `timeout` waits for what the shortcut should reveal. This confirms the shortcut worked.
+- `type()` types into the focused element, here the new tab's address bar.
+
+## Run it
+
+The test is in the [TestDriver SDK repository](https://github.com/testdriverai/testdriverai/tree/main/examples). Clone it, install dependencies, and run the file:
 
 ```bash
-# Clone the TestDriver repository
 git clone https://github.com/testdriverai/testdriverai
-
-# Install dependencies
 cd testdriverai
 npm install
-
-# Run this specific example
 npx vitest run examples/press-keys.test.mjs
 ```
 
-<Note>
-  Make sure you have `TD_API_KEY` set in your environment. Get one at [testdriver.ai](https://testdriver.ai).
-</Note>
+The test reads your API key from `TD_API_KEY`. Create a key at [console.testdriver.ai/team/api-keys](https://console.testdriver.ai/team/api-keys). Then set it in your environment or a `.env` file.
+
+## Related
+
+- [pressKeys()](/press-keys)
+- [type()](/type)
+- [find()](/find)

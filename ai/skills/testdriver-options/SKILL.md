@@ -1,32 +1,46 @@
 ---
 name: testdriver:options
-description: Every option you can pass to the TestDriver client, with defaults and examples
+description: Every option you can pass to a TestDriver client, with its default.
 ---
 <!-- Generated from options.mdx. DO NOT EDIT. -->
 
-## Overview
+import { EnterpriseBadge, EnterpriseCta } from '/snippets/enterprise.mdx';
 
-You configure the SDK with an options object. You can pass the object in three places:
+Options control the sandbox, the live preview, the AI, the cache, and redraw detection. A [quick reference](#quick-reference) table at the end lists every option and its default.
+
+## Where to set options
+
+Pass options in any of three places:
 
 ```javascript
-// 1. Vitest hook (most common)
-const testdriver = TestDriver(context, { os: "windows" });
+// 1. The Vitest hook (most common)
+const testdriver = TestDriver(context, { os: 'windows' });
 
-// 2. Constructor
-const testdriver = new TestDriver(apiKey, { os: "windows" });
-
-// 3. Global plugin options in vitest.config.mjs
-testdriver({ os: "windows" })
+// 2. The client constructor
+const testdriver = new TestDriver({ os: 'windows' });
 ```
 
-The hook merges the options in this order. A later source replaces an earlier source:
+```javascript vitest.config.mjs
+// 3. The Vitest plugin, for every test in the project
+import { defineConfig } from 'vitest/config';
+import TestDriver from 'testdriverai/vitest';
 
-1. Default values
-2. Environment variables (`TD_OS`, `TD_API_ROOT`, `TD_E2B_TEMPLATE_ID`)
-3. Global plugin options
-4. Options that you pass to the hook or the constructor
+export default defineConfig({
+  test: {
+    reporters: ['default', TestDriver({ os: 'windows' })],
+    setupFiles: ['testdriverai/vitest/setup'],
+  },
+});
+```
 
-Options that you pass to [`connect()`](/client#connect) replace the constructor values for that connection only.
+When the same option is set in more than one place, the most specific wins:
+
+1. Options you pass to the hook or the constructor
+2. Plugin options in `vitest.config`
+3. Environment variables: `TD_OS`, `TD_API_ROOT`, and `TD_E2B_TEMPLATE_ID`
+4. Defaults
+
+Options you pass to [`connect()`](/client#connect-options) override the client's values for that connection only.
 
 ## Sandbox
 
@@ -34,36 +48,42 @@ These options control the virtual machine that runs your test.
 
 <ParamField path="os" type="'linux' | 'windows'" default="linux">
   The operating system of the sandbox. You can also set this with the `TD_OS` environment variable.
+
+  <EnterpriseBadge /> `'windows'` is available on Enterprise plans.
 </ParamField>
 
 <ParamField path="resolution" type="string" default="1366x768">
-  The screen resolution of the sandbox. Example: `'1920x1080'`. Custom resolutions are available only on Enterprise plans.
+  The screen resolution of the sandbox, such as `'1920x1080'`.
+
+  <EnterpriseBadge /> Custom resolutions are available on Enterprise plans.
 </ParamField>
 
 <ParamField path="newSandbox" type="boolean" default="true">
-  Create a new sandbox for this run. Set to `false` to reuse a recent sandbox when one is available.
+  Create a new sandbox for this run. Set to `false` to reuse a recent sandbox when one is available. Defaults to `false` when you set `sandboxId` or `reconnect`.
 </ParamField>
 
 <ParamField path="reconnect" type="boolean" default="false">
-  Reattach to the last used sandbox. The SDK reads the sandbox id from `.testdriver/last-sandbox`. The SDK writes this file on every successful connect.
+  Reattach to the last sandbox this project used. The SDK records it in `.testdriver/last-sandbox` on every successful connect.
 
-  When `reconnect` is `true`, the SDK skips provision methods (`chrome`, `vscode`, `installer`, and others). The application is already running. The previous sandbox must still be alive. See [`keepAlive`](#keepalive) and the [Run guide](/copilot/running-tests#keeping-machines-alive-between-runs).
+  While `reconnect` is `true`, provision methods such as `chrome()` and `installer()` are skipped, because the app is already running. The sandbox must still be alive. See [`keepAlive`](#param-keep-alive) and [Reuse a sandbox while you iterate](/copilot/running-tests#reuse-a-sandbox-while-you-iterate).
 </ParamField>
 
 <ParamField path="sandboxId" type="string">
-  Reattach to a specific sandbox id. Use this for CI matrices or to pin a chain of tests to a known VM. This option implies `reconnect: true`. The SDK skips provision calls.
+  Attach to a specific sandbox by its id, for example to pin a chain of tests to one machine. This sets `newSandbox` to `false`.
+
+  Unlike `reconnect`, `sandboxId` alone doesn't skip provision calls. Set `reconnect: true` as well if the app is already running.
 </ParamField>
 
 <ParamField path="keepAlive" type="number" default="60000">
-  The number of milliseconds to keep the sandbox alive after `disconnect()`. Set to `0` to end the sandbox at once. A longer value lets you reconnect to the same sandbox for debugging.
+  The number of milliseconds to keep the sandbox running after `disconnect()`, so you can reconnect to the same sandbox for debugging. Values above 30 minutes are capped at 30 minutes, and `0` uses the default.
 </ParamField>
 
 <ParamField path="debugOnFailure" type="boolean" default="false">
-  Keep the sandbox alive when a test fails. The SDK prints the sandbox id to the console. You can then reconnect with `sandboxId` and debug the failure. This option is available only in the Vitest hook.
+  Keep the sandbox running when a test fails, and print its id so you can reconnect with `sandboxId` and debug. Available only in the Vitest hook.
 </ParamField>
 
 <ParamField path="environment" type="object">
-  Additional environment variables to pass to the sandbox.
+  Extra `TD_*` settings for the SDK itself, as key-value pairs. These configure TestDriver on your machine, not environment variables inside the sandbox. To set variables in the sandbox, run a command with [`exec()`](/exec).
 </ParamField>
 
 ### Example
@@ -85,7 +105,7 @@ These options control what you see while the test runs.
   The preview mode for live test visualization.
 
   - `"browser"` opens the debugger in your default browser.
-  - `"ide"` opens the preview in the IDE panel. This mode needs the TestDriver extension for VS Code or Cursor.
+  - `"ide"` opens the preview in an editor panel. This needs the [TestDriver extension](/quickstart-vscode) for VS Code or Cursor.
   - `"none"` runs without a visual preview. Use this in CI.
 </ParamField>
 
@@ -98,13 +118,11 @@ These options control what you see while the test runs.
 </ParamField>
 
 <ParamField path="autoScreenshots" type="boolean" default="false">
-  Capture a screenshot before and after each command. The SDK saves the screenshots to `.testdriver/screenshots/<test>/`.
-
-  The file name format is `<seq>-<action>-<phase>-L<line>-<description>.png`. Example: `001-click-before-L42-submit-button.png`. See [Debugging with screenshots](/debugging-with-screenshots).
+  Save a screenshot before and after each `testdriver` method call and each `find()`, and when one fails, to `.testdriver/screenshots/<test file>/`. Actions on an element, like `element.click()`, aren't captured. Files are named like `001-find-before-L42-submit-button.png`. See [Screenshots](/screenshots).
 </ParamField>
 
 <ParamField path="logging" type="boolean" default="true">
-  Write SDK logs to the console. You can change this at runtime with [`setLogging()`](/client#setlogging).
+  Write SDK logs to the console. You can change this at runtime with [`setLogging()`](/client#setlogging-enabled).
 </ParamField>
 
 <ParamField path="analytics" type="boolean" default="true">
@@ -125,13 +143,21 @@ const testdriver = TestDriver(context, {
 These options control how the AI locates elements and checks assertions.
 
 <ParamField path="verify" type="boolean" default="false">
-  Run a second AI check on every `find()` result. The check confirms that the coordinates match the requested element. This catches incorrect positions. It adds latency to each call.
+  Double-check every `find()` result with a second AI call. Off by default, because it makes each call slower.
 
-  You can replace this value for one call with `find(description, { verify: true })`. See [find](/find).
+  When on, after the AI locates an element:
+
+  1. A second AI looks at that spot and confirms it's the element you described.
+  2. If it isn't, TestDriver locates the element again with a hint about what was wrong, then checks once more.
+  3. If that check also fails, `find()` returns an element whose `found()` is `false`.
+
+  Results that fail the check are never cached. Results served from the cache aren't re-checked.
+
+  Override it for one call with `find(description, { verify: true })`. See [find()](/find).
 </ParamField>
 
 <ParamField path="ai" type="object">
-  Global AI sampling configuration. These values apply to `find()` verification and to `assert()`. You can replace them for one call with the `ai` option on that call.
+  Global AI sampling configuration. These values apply to `find()` verification and to `assert()`. You can override them for one `assert()` call with its `ai` option. `find()` ignores a per-call `ai` option, so set it here.
 
   <Expandable title="properties">
     <ParamField path="temperature" type="number">
@@ -165,16 +191,14 @@ const testdriver = TestDriver(context, {
 
 ## Caching
 
-These options control the element cache. The cache stores the position of an element after the first `find()`. Later runs reuse the position when the screen has not changed. See [Caching](/caching).
+These options control the element cache, which reuses element positions from a passing run when the screen hasn't changed. See [Caching](/caching).
 
 <ParamField path="cache" type="boolean | object" default="true">
-  Enable or disable the cache. Pass an object to set the match thresholds.
+  Pass `false` to turn the cache off, or an object to set the match thresholds.
+
+  `cache: { enabled: false }` and `TD_NO_CACHE=true` also turn it off.
 
   <Expandable title="advanced config">
-    <ParamField path="enabled" type="boolean" default="true">
-      Enable or disable the cache.
-    </ParamField>
-
     <ParamField path="thresholds" type="object">
       Fine-tune the cache matching.
 
@@ -202,7 +226,7 @@ These options control the element cache. The cache stores the position of an ele
 </ParamField>
 
 <ParamField path="cacheKey" type="string">
-  The cache key for element location. When you set a key, the SDK ties the cache to that key. Use a different key for each test to keep the caches separate.
+  The key the cache is stored under. By default, the SDK uses a hash of the test file, so editing the file starts a fresh cache. Set your own key to keep the cache across edits, or to share it between files.
 </ParamField>
 
 <ParamField path="cacheThreshold" type="object">
@@ -214,7 +238,6 @@ These options control the element cache. The cache stores the position of an ele
 ```javascript
 const testdriver = TestDriver(context, {
   cache: {
-    enabled: true,
     thresholds: {
       find: { screen: 0.05, element: 0.8 },
       assert: 0.05,
@@ -226,14 +249,14 @@ const testdriver = TestDriver(context, {
 
 ## Redraw detection
 
-These options control how the SDK waits for the screen to settle after an action. See [Redraw](/redraw).
+These options make the SDK wait for the screen to settle after each action. Redraw detection is off by default. See [Redraw](/redraw).
 
-<ParamField path="redraw" type="boolean | object" default="true">
-  Enable or disable screen-change detection. Pass an object to set the thresholds.
+<ParamField path="redraw" type="boolean | object" default="false">
+  Turn on screen-change detection with `true`, or pass an object to set the thresholds.
 
   <Expandable title="advanced config">
     <ParamField path="enabled" type="boolean" default="true">
-      Enable or disable redraw detection.
+      Whether redraw detection is on when you pass an object.
     </ParamField>
 
     <ParamField path="thresholds" type="object">
@@ -241,7 +264,7 @@ These options control how the SDK waits for the screen to settle after an action
 
       <Expandable title="properties">
         <ParamField path="screen" type="number | false" default="0.05">
-          The pixel diff threshold (0 to 1). Set to `false` to disable screen redraw detection.
+          Set to `false` to turn off screen-change detection and wait only for the network. Any number keeps it on; the number itself isn't used, because the change threshold is fixed.
         </ParamField>
 
         <ParamField path="network" type="boolean" default="false">
@@ -268,7 +291,9 @@ const testdriver = TestDriver(context, {
 
 ## Self-hosted and infrastructure
 
-Most users do not need these options. Use them for self-hosted or custom deployments.
+Most projects don't need these. They're for self-hosted or custom deployments.
+
+<EnterpriseCta feature="Self-hosting" />
 
 <ParamField path="apiRoot" type="string">
   The API endpoint URL. The default depends on the release channel. You can also set this with the `TD_API_ROOT` environment variable.
@@ -276,6 +301,8 @@ Most users do not need these options. Use them for self-hosted or custom deploym
 
 <ParamField path="ip" type="string">
   The IP address of a running sandbox. The SDK connects to this address directly.
+
+  <EnterpriseBadge /> Connecting to your own machines is available on Enterprise plans.
 </ParamField>
 
 <ParamField path="sandboxAmi" type="string">
@@ -311,7 +338,7 @@ Most users do not need these options. Use them for self-hosted or custom deploym
 | `ai` | `object` | — |
 | `cache` | `boolean \| object` | `true` |
 | `cacheKey` | `string` | — |
-| `redraw` | `boolean \| object` | `true` |
+| `redraw` | `boolean \| object` | `false` |
 | `apiRoot` | `string` | channel default |
 | `ip` | `string` | — |
 | `sandboxAmi` | `string` | — |

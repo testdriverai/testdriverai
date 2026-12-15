@@ -1,249 +1,146 @@
 ---
-title: "Reusable Code Snippets"
-description: "Build maintainable test suites with reusable code patterns"
+title: "Reuse code across tests"
+sidebarTitle: "Reusable code snippets"
+description: "Share login steps and other common flows between tests with helpers and page objects."
 icon: "recycle"
 ---
 
-When your test suite becomes larger, put the common patterns into reusable code. This keeps the tests short, easy to read, and easy to keep.
+When several tests repeat the same steps, move those steps into shared code.
 
-## Helper Functions
+- **Helper functions** wrap one flow, such as signing in.
+- **Page objects** group every action for one screen in a class.
 
-The most simple method is to put the common actions into helper functions. Make a `helpers/` directory for the shared utilities:
+Both are plain JavaScript modules. They take the `testdriver` client as an argument, so they work in any test.
 
-```javascript test/helpers/auth.js
-export async function login(testdriver, { email, password }) {
-  const emailInput = await testdriver.find('email input');
-  await emailInput.click();
-  await testdriver.type(email);
-  
-  const passwordInput = await testdriver.find('password input');
-  await passwordInput.click();
-  await testdriver.type(password);
-  
-  const loginButton = await testdriver.find('login button');
-  await loginButton.click();
-  
-  const result = await testdriver.assert('user is logged in');
-  return result;
-}
+## Write a helper function
 
-export async function logout(testdriver) {
-  const userMenu = await testdriver.find('user menu');
-  await userMenu.click();
-  
-  const logoutButton = await testdriver.find('logout button');
-  await logoutButton.click();
+Put the shared steps in a function that takes the client. This helper signs in to the TestDriver demo store:
+
+```javascript tests/helpers/auth.js
+export async function signIn(testdriver, username = 'standard_user') {
+  const usernameField = await testdriver.find('Username input field');
+  await usernameField.click();
+  await testdriver.type(username);
+
+  // The demo store shows its password on the login page
+  const password = await testdriver.extract('the password shown on the login page');
+
+  const passwordField = await testdriver.find('Password input field');
+  await passwordField.click();
+  await testdriver.type(password, { secret: true });
+
+  const signInButton = await testdriver.find('Sign in button below the password field');
+  await signInButton.click();
 }
 ```
 
-<Warning>
-**Do not put dynamic values in element descriptions.** An element selector must describe the *type* of the element. It must not describe specific content that can change.
+Import it and call it with your test's client:
 
-**❌ Bad:** `await testdriver.find('profile name TestDriver in the top right')`  
-**✅ Good:** `await testdriver.find('user profile name in the top right')`
+```javascript tests/cart.test.mjs
+import { expect, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
+import { signIn } from './helpers/auth.js';
 
-Hardcoded values like usernames, product names, or prices will cause tests to fail when the data changes. Use generic descriptions that work regardless of the specific content displayed.
-</Warning>
+it('shows an empty cart after signing in', async (context) => {
+  const testdriver = TestDriver(context);
+  await testdriver.provision.chrome({ url: 'https://testdriver-sandbox.vercel.app/login' });
 
-Now import and use these helpers in any test:
+  await signIn(testdriver);
 
-```javascript test/checkout.test.mjs
-import { describe, expect, it } from "vitest";
-import { TestDriver } from "testdriverai/vitest/hooks";
-import { login } from './helpers/auth.js';
+  const cartIcon = await testdriver.find('Shopping cart icon in the top right corner');
+  await cartIcon.click();
 
-describe("Checkout", () => {
-  it("should complete checkout as logged in user", async (context) => {
-    const testdriver = TestDriver(context);
-    
-    await testdriver.provision.chrome({
-      url: 'https://shop.example.com',
-    });
-
-    // Use the helper
-    await login(testdriver, { 
-      email: 'user@example.com', 
-      password: 'password123' 
-    });
-
-    // Continue with checkout steps...
-    const cartButton = await testdriver.find('cart button');
-    await cartButton.click();
-  });
+  const result = await testdriver.assert('the cart is empty');
+  expect(result).toBe(true);
 });
 ```
 
-## Page Objects
+Pass values that change between tests, like the username, as arguments. Keep them out of the descriptions you pass to [`find()`](/find), so the [cache](/caching) can match them on every run.
 
-For larger test suites, the Page Object pattern encapsulates all interactions with a specific page or component:
+## Group actions with a page object
 
-```javascript test/pages/LoginPage.js
+A page object is a class with one method per action on a screen. Use one when many tests work with the same screen.
+
+```javascript tests/pages/login-page.js
 export class LoginPage {
   constructor(testdriver) {
-    this.td = testdriver;
+    this.testdriver = testdriver;
   }
 
-  async enterEmail(email) {
-    const input = await this.td.find('email input');
-    await input.click();
-    await this.td.type(email);
+  async enterUsername(username) {
+    const usernameField = await this.testdriver.find('Username input field');
+    await usernameField.click();
+    await this.testdriver.type(username);
   }
 
   async enterPassword(password) {
-    const input = await this.td.find('password input');
-    await input.click();
-    await this.td.type(password);
+    const passwordField = await this.testdriver.find('Password input field');
+    await passwordField.click();
+    await this.testdriver.type(password, { secret: true });
   }
 
   async submit() {
-    const button = await this.td.find('submit button');
-    await button.click();
-  }
-
-  async login(email, password) {
-    await this.enterEmail(email);
-    await this.enterPassword(password);
-    await this.submit();
-  }
-
-  async assertError(message) {
-    return await this.td.assert(`error message shows "${message}"`);
-  }
-
-  async assertLoggedIn() {
-    return await this.td.assert('user dashboard is visible');
+    const signInButton = await this.testdriver.find('Sign in button below the password field');
+    await signInButton.click();
   }
 }
 ```
 
-Use the page object in your tests:
+```javascript tests/login.test.mjs
+import { expect, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
+import { LoginPage } from './pages/login-page.js';
 
-```javascript test/auth.test.mjs
-import { describe, expect, it } from "vitest";
-import { TestDriver } from "testdriverai/vitest/hooks";
-import { LoginPage } from './pages/LoginPage.js';
+it('asks for a password when it is missing', async (context) => {
+  const testdriver = TestDriver(context);
+  await testdriver.provision.chrome({ url: 'https://testdriver-sandbox.vercel.app/login' });
 
-describe("Authentication", () => {
-  it("should show error for invalid credentials", async (context) => {
-    const testdriver = TestDriver(context);
-    
-    await testdriver.provision.chrome({
-      url: 'https://app.example.com/login',
-    });
+  const loginPage = new LoginPage(testdriver);
+  await loginPage.enterUsername('standard_user');
+  await loginPage.submit();
 
-    const loginPage = new LoginPage(testdriver);
-    
-    await loginPage.login('invalid@test.com', 'wrongpassword');
-    
-    const hasError = await loginPage.assertError('Invalid credentials');
-    expect(hasError).toBeTruthy();
-  });
-
-  it("should redirect to dashboard on success", async (context) => {
-    const testdriver = TestDriver(context);
-    
-    await testdriver.provision.chrome({
-      url: 'https://app.example.com/login',
-    });
-
-    const loginPage = new LoginPage(testdriver);
-    
-    await loginPage.login('valid@test.com', 'correctpassword');
-    
-    const isLoggedIn = await loginPage.assertLoggedIn();
-    expect(isLoggedIn).toBeTruthy();
-  });
+  const result = await testdriver.assert('a "Please fill out this field" message is visible near the password field');
+  expect(result).toBe(true);
 });
 ```
 
-## Shared Test Fixtures
+Start with helper functions. Move to page objects when several tests repeat the same actions on one screen.
 
-Create reusable fixtures for common test setup scenarios:
+## Organize your files
 
-```javascript test/fixtures/index.js
-export const testUsers = {
-  admin: { email: 'admin@example.com', password: 'admin123' },
-  regular: { email: 'user@example.com', password: 'user123' },
-  guest: { email: 'guest@example.com', password: 'guest123' },
-};
-
-export const testUrls = {
-  staging: 'https://staging.example.com',
-  production: 'https://example.com',
-};
-
-export async function setupAuthenticatedSession(testdriver, user = testUsers.regular) {
-  const emailInput = await testdriver.find('email input');
-  await emailInput.click();
-  await testdriver.type(user.email);
-  
-  const passwordInput = await testdriver.find('password input');
-  await passwordInput.click();
-  await testdriver.type(user.password);
-  
-  const loginButton = await testdriver.find('login button');
-  await loginButton.click();
-  
-  await testdriver.assert('user is logged in');
-}
-```
-
-```javascript test/admin.test.mjs
-import { describe, expect, it } from "vitest";
-import { TestDriver } from "testdriverai/vitest/hooks";
-import { testUsers, testUrls, setupAuthenticatedSession } from './fixtures/index.js';
-
-describe("Admin Panel", () => {
-  it("should access admin settings", async (context) => {
-    const testdriver = TestDriver(context);
-    
-    await testdriver.provision.chrome({
-      url: `${testUrls.staging}/login`,
-    });
-
-    await setupAuthenticatedSession(testdriver, testUsers.admin);
-
-    const settingsLink = await testdriver.find('admin settings link');
-    await settingsLink.click();
-    
-    const result = await testdriver.assert('admin settings panel is visible');
-    expect(result).toBeTruthy();
-  });
-});
-```
-
-## Suggested Project Structure
+A layout that keeps shared code apart from tests:
 
 <FileTree>
-  <Folder name="test" defaultOpen>
-    <Folder name="fixtures" defaultOpen>
-      <File name="index.js" />
-    </Folder>
+  <Folder name="tests" defaultOpen>
     <Folder name="helpers" defaultOpen>
       <File name="auth.js" />
-      <File name="navigation.js" />
-      <File name="forms.js" />
     </Folder>
     <Folder name="pages" defaultOpen>
-      <File name="LoginPage.js" />
-      <File name="DashboardPage.js" />
-      <File name="CheckoutPage.js" />
+      <File name="login-page.js" />
     </Folder>
-    <Folder name="specs" defaultOpen>
-      <File name="auth.test.mjs" />
-      <File name="checkout.test.mjs" />
-      <File name="search.test.mjs" />
+    <Folder name="fixtures" defaultOpen>
+      <File name="usernames.js" />
     </Folder>
+    <File name="cart.test.mjs" />
+    <File name="login.test.mjs" />
   </Folder>
 </FileTree>
 
-| Folder | Purpose |
-|--------|---------|
-| `fixtures/` | Test data and setup utilities |
-| `helpers/` | Reusable helper functions |
-| `pages/` | Page object classes |
-| `specs/` | Test files |
+By default, Vitest runs only files named `*.test.*` or `*.spec.*`, so helpers, page objects, and [fixtures](/variables#reuse-test-data-with-fixtures) aren't run as tests.
 
-<Tip>
-Start simple with helper functions. Only introduce page objects when you find yourself duplicating the same element interactions across multiple tests.
-</Tip>
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Use variables and test data" icon="square-root-variable" href="/variables">
+    Feed helpers with environment variables and fixtures.
+  </Card>
+  <Card title="Use secrets" icon="key" href="/secrets">
+    Keep the credentials your helpers type out of logs.
+  </Card>
+  <Card title="Locate elements" icon="crosshairs" href="/locating-elements">
+    Write descriptions that find the right element.
+  </Card>
+  <Card title="Click an icon example" icon="mouse-pointer" href="/examples/click-icon">
+    A complete test that uses a login helper.
+  </Card>
+</CardGroup>

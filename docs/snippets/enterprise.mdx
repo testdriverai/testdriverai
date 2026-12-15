@@ -1,0 +1,15 @@
+export const EnterpriseBadge = () => (
+  <a href="https://testdriver.ai/enterprise/" className="td-enterprise-badge" title="Available on Enterprise plans">
+    Enterprise
+  </a>
+);
+
+export const EnterpriseCta = ({ feature, plural }) => (
+  <div className="td-enterprise-cta not-prose">
+    <span className="td-enterprise-badge">Enterprise</span>
+    <p>{feature} {plural ? "are" : "is"} available on Enterprise plans.</p>
+    <a href="https://testdriver.ai/enterprise/" className="td-enterprise-cta-link">
+      Talk to us about Enterprise →
+    </a>
+  </div>
+);

@@ -1,123 +1,81 @@
 ---
-title: "rightClick"
-description: "Perform a right-click action to open context menus"
+title: "rightClick()"
+sidebarTitle: "rightClick"
+description: "Right-click an element you found, usually to open a context menu."
 icon: "bars"
 ---
 
-## Overview
-
-The `rightClick()` method does a right-click action on an element. It usually opens context menus. You can call it on an [`Element`](/core-concepts/elements) instance. Or you can use it with a selector.
-
-## Syntax
+Right-click an element you've located with [`find()`](/find), then pick an item from the menu that opens:
 
 ```javascript
-// Right-click on an element
-await element.rightClick();
-
-// Right-click using a selector
-await ai.rightClick('selector');
+await testdriver.find('report.pdf in the file list').rightClick();
+await testdriver.find('Rename in the context menu').click();
 ```
 
-## Parameters
+## element.rightClick()
 
-When called on an `Element`, no parameters are required.
+Right-clicks the element at the point where `find()` located it. It's the same as `element.click('right-click')`.
 
-When called directly on the AI client:
+```typescript
+element.rightClick(): Promise<void>
+```
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `selector` | `string` | The selector describing the element to right-click |
+It takes no parameters.
 
-## Returns
+### Errors
 
-It returns a `Promise<void>`. The promise resolves when the right-click action completes.
+Throws an `ElementNotFoundError` if `find()` didn't locate the element. See [click()](/click#errors) for how to check `found()` first.
+
+## Right-click at coordinates
+
+The client has no `rightClick()` method. To right-click a point on the screen, pass `action: 'right-click'` to [`testdriver.click()`](/click#testdriver-click-options):
+
+```javascript
+await testdriver.click({ x: 640, y: 360, action: 'right-click' });
+```
+
+Prefer `element.rightClick()`, which keeps working when the layout or screen size changes.
 
 ## Examples
 
-### Right-Click to Open Context Menu
+### Open a link in a new tab
 
 ```javascript
-const fileItem = await ai.find('README.md file');
-await fileItem.rightClick();
-
-// Select menu option
-await ai.click('Delete from context menu');
+await testdriver.find('Documentation link in the page footer').rightClick();
+await testdriver.find('Open link in new tab in the context menu').click();
 ```
 
-### Direct Right-Click with Selector
+### Rename a file in VS Code
 
 ```javascript
-await ai.rightClick('image in the gallery');
-await ai.click('Save image as');
+await testdriver.find('index.js in the Explorer sidebar').rightClick();
+await testdriver.find('Rename in the context menu').click();
+await testdriver.type('main.js');
+await testdriver.pressKeys(['enter']);
 ```
 
-### VS Code Context Menu
+## Complete example
 
-```javascript
-import { test } from 'vitest';
-import { vscode } from '@testdriver/sdk';
+```javascript tests/context-menu.test.mjs
+import { describe, expect, it } from 'vitest';
+import { TestDriver } from 'testdriverai/vitest/hooks';
 
-test('renames a file via context menu', async () => {
-  const { ai } = await vscode();
-  
-  // Right-click on a file
-  await ai.rightClick('test.js in the file explorer');
-  
-  // Click rename option
-  await ai.click('Rename');
-  
-  // Type new name
-  await ai.type('test.spec.js');
-  await ai.pressKeys('Enter');
-  
-  // Verify rename
-  const renamedFile = await ai.find('test.spec.js in the file explorer');
-  expect(renamedFile).toBeTruthy();
+describe('Context menu', () => {
+  it('opens the browser context menu on the page', async (context) => {
+    const testdriver = TestDriver(context);
+    await testdriver.provision.chrome({ url: 'https://testdriver-sandbox.vercel.app/login' });
+
+    await testdriver.find('the page heading').rightClick();
+
+    const result = await testdriver.assert('a context menu with a "Back" item is open');
+    expect(result).toBe(true);
+  });
 });
 ```
 
-### Browser Context Menu
+## Related
 
-```javascript
-import { test } from 'vitest';
-import { chrome } from '@testdriver/sdk';
-
-test('opens link in new tab', async () => {
-  const { ai } = await chrome('https://example.com');
-  
-  // Right-click on a link
-  await ai.rightClick('Documentation link');
-  
-  // Select "Open in new tab"
-  await ai.click('Open link in new tab');
-});
-```
-
-### Custom Context Menu in Web App
-
-```javascript
-test('uses custom context menu', async () => {
-  const { ai } = await chrome('https://app.example.com');
-  
-  // Right-click on custom element
-  await ai.rightClick('project item in the list');
-  
-  // Wait for custom menu to appear
-  await ai.find('custom context menu');
-  
-  // Click menu option
-  await ai.click('Duplicate project');
-  
-  // Verify duplication
-  const duplicatedProject = await ai.find('project item (copy)');
-  expect(duplicatedProject).toBeTruthy();
-});
-```
-
-## Related Methods
-
-- [`click()`](/click) - Single click on an element
-- [`doubleClick()`](/double-click) - Double-click on an element
-- [`mouseDown()`](/mouse-down) - Press mouse button without releasing
-- [`mouseUp()`](/mouse-up) - Release mouse button
-- [`hover()`](/hover) - Move mouse over element without clicking
+- [click()](/click): single clicks, and clicks at coordinates
+- [doubleClick()](/double-click): open files and select words
+- [find()](/find): locate the element to right-click
+- [Perform actions](/performing-actions): every kind of action in one guide
